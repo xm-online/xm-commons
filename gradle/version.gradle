@@ -1,6 +1,6 @@
 import java.util.regex.Pattern
 
-version = "5.1.2"
+version = "5.1.3"
 
 logger.lifecycle("Project  version: $version")
 
