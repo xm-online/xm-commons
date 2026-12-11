@@ -24,8 +24,6 @@ import java.util.Optional;
 @Service
 public class TenantDatabaseProvisioner implements TenantProvisioner {
 
-    private static final String DEFAULT_CHANGE_LOG = new LiquibaseProperties().getChangeLog();
-
     private final DataSource dataSource;
     private final LiquibaseProperties properties;
     private final DropSchemaResolver schemaDropResolver;
@@ -82,7 +80,6 @@ public class TenantDatabaseProvisioner implements TenantProvisioner {
     private String getChangelogPath() {
         return Optional.ofNullable(properties.getChangeLog())
             .filter(StringUtils::isNotEmpty)
-            .filter(changeLog -> !DEFAULT_CHANGE_LOG.equals(changeLog))
             .orElse(CHANGE_LOG_PATH);
     }
 
