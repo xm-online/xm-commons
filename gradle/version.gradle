@@ -1,7 +1,7 @@
 import java.util.regex.Pattern
 
 
-version = "2.4.1"
+version = "2.4.2"
 
 logger.lifecycle("Project  version: $version")
 

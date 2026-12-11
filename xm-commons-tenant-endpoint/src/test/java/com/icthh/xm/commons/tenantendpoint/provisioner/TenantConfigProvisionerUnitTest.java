@@ -87,6 +87,36 @@ public class TenantConfigProvisionerUnitTest {
     }
 
     @Test
+    public void createTenantSkippedWhenDefaultConfigsDisabled() {
+        tenantConfigProvisioner = TenantConfigProvisioner.builder()
+            .tenantConfigRepository(tenantConfigRepository)
+            .configuration(Configuration.of().path(prependTenantPath("file2.txt")).content("content 2").build())
+            .createDefaultConfigs(false)
+            .build();
+
+        tenantConfigProvisioner.createTenant(new Tenant().tenantKey(TENANT_KEY));
+        verifyZeroInteractions(tenantConfigRepository);
+
+        tenantConfigProvisioner.deleteTenant(TENANT_KEY);
+        verify(tenantConfigRepository).deleteConfigFullPath(eq(TENANT_KEY), eq("/api/config/tenants/{tenantName}/"));
+    }
+
+    @Test
+    public void noConfigChangesWhenConfigReadOnly() {
+        tenantConfigProvisioner = TenantConfigProvisioner.builder()
+            .tenantConfigRepository(tenantConfigRepository)
+            .configuration(Configuration.of().path(prependTenantPath("file2.txt")).content("content 2").build())
+            .configReadOnly(true)
+            .build();
+
+        tenantConfigProvisioner.createTenant(new Tenant().tenantKey(TENANT_KEY));
+        tenantConfigProvisioner.manageTenant(TENANT_KEY, "SUSPENDED");
+        tenantConfigProvisioner.deleteTenant(TENANT_KEY);
+
+        verifyZeroInteractions(tenantConfigRepository);
+    }
+
+    @Test
     public void testConstructorForAutowire() {
         tenantConfigProvisioner = new TenantConfigProvisioner(tenantConfigRepository);
     }
