@@ -149,6 +149,24 @@ public class TenantDatabaseProvisionerUnitTest {
     }
 
     @Test
+    public void testCreateTenantMigratesWithXmChangeLogWhenChangeLogNotSet() {
+        when(properties.getChangeLog()).thenReturn(new LiquibaseProperties().getChangeLog());
+
+        tenantDatabaseProvisioner.createTenant(new Tenant().tenantKey(TENANT_KEY));
+
+        verify(liquibaseRunner).runOnTenant("TESTKEY", "classpath:config/liquibase/master.xml");
+    }
+
+    @Test
+    public void testCreateTenantMigratesWithConfiguredChangeLog() {
+        when(properties.getChangeLog()).thenReturn("classpath:custom/master.xml");
+
+        tenantDatabaseProvisioner.createTenant(new Tenant().tenantKey(TENANT_KEY));
+
+        verify(liquibaseRunner).runOnTenant("TESTKEY", "classpath:custom/master.xml");
+    }
+
+    @Test
     public void testDeleteTenantWithWrongName() {
         expectedEx.expect(BusinessException.class);
         expectedEx.expectMessage("Tenant key wrong format");
