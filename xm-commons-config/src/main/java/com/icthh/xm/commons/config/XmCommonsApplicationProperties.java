@@ -12,6 +12,7 @@ public class XmCommonsApplicationProperties {
     private final TenantCache tenantCache = new TenantCache();
     private final TenantMemoryCache tenantMemoryCache = new TenantMemoryCache();
     private final XmAutoConfigurationFilter xmAutoConfigurationFilter = new XmAutoConfigurationFilter();
+    private final TenantProvisioning tenant = new TenantProvisioning();
 
     @Data
     public static class ApiDocs {
@@ -85,5 +86,11 @@ public class XmCommonsApplicationProperties {
     @Data
     public static class XmAutoConfigurationFilter {
         private boolean disabled;
+    }
+
+    @Data
+    public static class TenantProvisioning {
+        private boolean createDefaultConfigs = true;
+        private boolean configReadOnly;
     }
 }

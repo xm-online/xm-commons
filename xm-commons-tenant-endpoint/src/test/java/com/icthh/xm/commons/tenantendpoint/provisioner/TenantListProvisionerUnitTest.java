@@ -2,6 +2,7 @@ package com.icthh.xm.commons.tenantendpoint.provisioner;
 
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.internal.verification.VerificationModeFactory.times;
 
 import com.icthh.xm.commons.config.client.repository.TenantListRepository;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.test.util.ReflectionTestUtils;
 
 public class TenantListProvisionerUnitTest {
 
@@ -48,5 +50,16 @@ public class TenantListProvisionerUnitTest {
         tenantListProvisioner.deleteTenant(TENANT_KEY);
 
         verify(tenantListRepository, times(1)).deleteTenant(TENANT_KEY);
+    }
+
+    @Test
+    public void testNoTenantsListChangesWhenConfigReadOnly() {
+        ReflectionTestUtils.setField(tenantListProvisioner, "configReadOnly", true);
+
+        tenantListProvisioner.createTenant(new Tenant().tenantKey(TENANT_KEY));
+        tenantListProvisioner.manageTenant(TENANT_KEY, TENANT_STATE);
+        tenantListProvisioner.deleteTenant(TENANT_KEY);
+
+        verifyNoInteractions(tenantListRepository);
     }
 }
