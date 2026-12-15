@@ -7,6 +7,7 @@ import ch.qos.logback.core.OutputStreamAppender;
 import ch.qos.logback.core.encoder.Encoder;
 import ch.qos.logback.core.encoder.LayoutWrappingEncoder;
 import com.icthh.xm.commons.logging.config.LoggingConfigService;
+import com.icthh.xm.commons.logging.util.MaskingAsyncAppender;
 import com.icthh.xm.commons.logging.util.MaskingLayout;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,8 @@ public class LogMaskingConfiguration {
 
                     appender.setEncoder(maskingEncoder);
                 }
+            } else if (it instanceof MaskingAsyncAppender maskingAppender) {
+                maskingAppender.setLoggingConfigService(loggingConfigService);
             }
         });
     }

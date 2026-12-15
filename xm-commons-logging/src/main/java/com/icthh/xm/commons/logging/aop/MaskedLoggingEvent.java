@@ -7,6 +7,7 @@ import ch.qos.logback.classic.spi.LoggerContextVO;
 import org.slf4j.Marker;
 import org.slf4j.event.KeyValuePair;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -14,10 +15,16 @@ public class MaskedLoggingEvent implements ILoggingEvent {
 
     private final ILoggingEvent delegate;
     private final String maskedMessage;
+    private final IThrowableProxy throwableProxy;
 
     public MaskedLoggingEvent(ILoggingEvent delegate, String maskedMessage) {
+        this(delegate, maskedMessage, delegate.getThrowableProxy());
+    }
+
+    public MaskedLoggingEvent(ILoggingEvent delegate, String maskedMessage, IThrowableProxy throwableProxy) {
         this.delegate = delegate;
         this.maskedMessage = maskedMessage;
+        this.throwableProxy = throwableProxy;
     }
 
     @Override
@@ -57,7 +64,7 @@ public class MaskedLoggingEvent implements ILoggingEvent {
 
     @Override
     public IThrowableProxy getThrowableProxy() {
-        return delegate.getThrowableProxy();
+        return throwableProxy;
     }
 
     @Override
@@ -95,6 +102,11 @@ public class MaskedLoggingEvent implements ILoggingEvent {
     @Override
     public long getTimeStamp() {
         return delegate.getTimeStamp();
+    }
+
+    @Override
+    public Instant getInstant() {
+        return delegate.getInstant();
     }
 
     @Override
