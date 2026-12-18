@@ -118,7 +118,9 @@ public final class XmSafeLoggingGuard extends ContextAwareBase
     private void logBypassingTurboFilters(Notice notice) {
         Logger logger = loggerContext.getLogger(XmSafeLoggingGuard.class);
         if (notice.level().isGreaterOrEqual(logger.getEffectiveLevel())) {
-            logger.callAppenders(new LoggingEvent(FQCN, logger, notice.level(), notice.message(), null, null));
+            LoggingEvent event = new LoggingEvent(FQCN, logger, notice.level(), notice.message(), null, null);
+            event.setCallerData(new Throwable().getStackTrace());
+            logger.callAppenders(event);
         }
     }
 

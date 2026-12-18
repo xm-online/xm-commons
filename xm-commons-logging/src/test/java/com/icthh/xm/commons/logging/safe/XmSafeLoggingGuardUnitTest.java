@@ -132,6 +132,14 @@ class XmSafeLoggingGuardUnitTest {
     }
 
     @Test
+    void wrapNoticeHasGuardAsCaller() {
+        configure(LIST + ROOT_TO_LIST);
+
+        assertThat(guardEvents()).singleElement()
+            .satisfies(event -> assertThat(event.getCallerData()[0].getClassName()).isEqualTo(GUARD_LOGGER));
+    }
+
+    @Test
     void logsWrappedAppenderWhileLoggingIsSuppressed() {
         context.addTurboFilter(denyAll());
 
