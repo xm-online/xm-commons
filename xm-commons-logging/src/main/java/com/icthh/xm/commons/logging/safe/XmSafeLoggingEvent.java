@@ -73,12 +73,18 @@ final class XmSafeLoggingEvent implements ILoggingEvent {
     public List<KeyValuePair> getKeyValuePairs() {
         List<KeyValuePair> pairs = delegate.getKeyValuePairs();
         return pairs == null ? null : pairs.stream()
-            .map(pair -> new KeyValuePair(sanitize(pair.key), sanitizeValue(pair.value)))
+            .map(pair -> new KeyValuePair(sanitize(pair.key), sanitizeKeyValue(pair.value)))
             .toList();
     }
 
     private static Object sanitizeValue(Object value) {
         return value instanceof String text ? sanitize(text) : value;
+    }
+
+    private static Object sanitizeKeyValue(Object value) {
+        String text = String.valueOf(value);
+        String sanitized = sanitize(text);
+        return sanitized.equals(text) ? value : sanitized;
     }
 
     private static Map<String, String> sanitizeMap(Map<String, String> map) {
