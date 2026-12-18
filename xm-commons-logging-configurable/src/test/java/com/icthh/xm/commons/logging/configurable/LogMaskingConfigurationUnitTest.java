@@ -11,6 +11,7 @@ import ch.qos.logback.core.encoder.LayoutWrappingEncoder;
 import ch.qos.logback.core.read.ListAppender;
 import com.icthh.xm.commons.logging.config.LoggingConfig.MaskingLogConfiguration;
 import com.icthh.xm.commons.logging.config.LoggingConfigService;
+import com.icthh.xm.commons.logging.safe.XmSafeAppenderWrapper;
 import com.icthh.xm.commons.logging.util.MaskingAsyncAppender;
 import com.icthh.xm.commons.logging.util.MaskingLayout;
 import com.icthh.xm.commons.logging.util.MaskingService;
@@ -119,14 +120,7 @@ class LogMaskingConfigurationUnitTest {
     @Test
     void wrapsLayoutOfSynchronousAppender() {
         root.detachAndStopAllAppenders();
-        ConsoleAppender<ILoggingEvent> console = new ConsoleAppender<>();
-        console.setContext(loggerContext);
-        PatternLayoutEncoder encoder = new PatternLayoutEncoder();
-        encoder.setContext(loggerContext);
-        encoder.setPattern("%msg%n");
-        encoder.start();
-        console.setEncoder(encoder);
-        console.start();
+        ConsoleAppender<ILoggingEvent> console = consoleAppender();
         root.addAppender(console);
 
         configure(loggingConfigService);
@@ -136,8 +130,45 @@ class LogMaskingConfigurationUnitTest {
             .isInstanceOf(MaskingLayout.class);
     }
 
+    @Test
+    void wrapsLayoutOfSynchronousAppenderInsideXmSafeAppenderWrapper() {
+        root.detachAndStopAllAppenders();
+        ConsoleAppender<ILoggingEvent> console = consoleAppender();
+        root.addAppender(new XmSafeAppenderWrapper(console));
+
+        configure(loggingConfigService);
+
+        assertThat(((LayoutWrappingEncoder<ILoggingEvent>) console.getEncoder()).getLayout())
+            .isInstanceOf(MaskingLayout.class);
+    }
+
+    @Test
+    void injectsServiceIntoMaskingAsyncAppenderInsideXmSafeAppenderWrapper() {
+        root.detachAppender(maskingAppender);
+        root.addAppender(new XmSafeAppenderWrapper(maskingAppender));
+
+        configure(loggingConfigService);
+
+        loggerContext.getLogger("probe").info("call api_key=K-SECRET barcode=BC-1");
+        maskingAppender.stop();
+        assertThat(probeEvents(child)).extracting(ILoggingEvent::getFormattedMessage)
+            .containsExactly("call api_key=******** barcode=BC-1");
+    }
+
     private void configure(LoggingConfigService service) {
         new LogMaskingConfiguration(service);
+    }
+
+    private ConsoleAppender<ILoggingEvent> consoleAppender() {
+        ConsoleAppender<ILoggingEvent> console = new ConsoleAppender<>();
+        console.setContext(loggerContext);
+        PatternLayoutEncoder encoder = new PatternLayoutEncoder();
+        encoder.setContext(loggerContext);
+        encoder.setPattern("%msg%n");
+        encoder.start();
+        console.setEncoder(encoder);
+        console.start();
+        return console;
     }
 
     private ListAppender<ILoggingEvent> listAppender() {
