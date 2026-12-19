@@ -21,6 +21,10 @@ final class XmSafeLoggingEvent implements ILoggingEvent {
         Integer.class, Long.class, Float.class, Double.class, BigInteger.class, BigDecimal.class);
 
     private interface Sanitized {
+        String getThreadName();
+
+        String getLoggerName();
+
         String getMessage();
 
         Object[] getArgumentArray();
@@ -41,6 +45,16 @@ final class XmSafeLoggingEvent implements ILoggingEvent {
 
     XmSafeLoggingEvent(ILoggingEvent delegate) {
         this.delegate = delegate;
+    }
+
+    @Override
+    public String getThreadName() {
+        return sanitize(delegate.getThreadName());
+    }
+
+    @Override
+    public String getLoggerName() {
+        return sanitize(delegate.getLoggerName());
     }
 
     @Override
