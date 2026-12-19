@@ -5,14 +5,20 @@ import ch.qos.logback.classic.spi.IThrowableProxy;
 import lombok.experimental.Delegate;
 import org.slf4j.event.KeyValuePair;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static com.icthh.xm.commons.logging.pattern.CrlfSanitizer.sanitize;
 
 final class XmSafeLoggingEvent implements ILoggingEvent {
+
+    private static final Set<Class<?>> IMMUTABLE_KEY_VALUE_TYPES = Set.of(Boolean.class, Byte.class, Short.class,
+        Integer.class, Long.class, Float.class, Double.class, BigInteger.class, BigDecimal.class);
 
     private interface Sanitized {
         String getMessage();
@@ -82,9 +88,10 @@ final class XmSafeLoggingEvent implements ILoggingEvent {
     }
 
     private static Object sanitizeKeyValue(Object value) {
-        String text = String.valueOf(value);
-        String sanitized = sanitize(text);
-        return sanitized.equals(text) ? value : sanitized;
+        if (value == null || IMMUTABLE_KEY_VALUE_TYPES.contains(value.getClass())) {
+            return value;
+        }
+        return sanitize(String.valueOf(value));
     }
 
     private static Map<String, String> sanitizeMap(Map<String, String> map) {
