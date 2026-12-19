@@ -323,15 +323,14 @@ public class LepServiceTransformation extends AbstractASTTransformation {
 
     private Optional<ConstructorNode> findExistingLepConstructor(ClassNode classNode) {
         List<ConstructorNode> constructors = classNode.getDeclaredConstructors();
-        Set<String> lepContextTypes = lepContextConstructorTypes(constructors.stream()
-            .filter(LepServiceTransformation::hasLepContextNamedParameter)
-            .toList());
+        Set<String> lepContextTypes = lepContextConstructorTypes(constructors);
         return constructors.stream().filter(it -> {
             boolean isNeededConstructor = false;
             if (it.getParameters().length == 0) {
                 isNeededConstructor = true;
             } else if (it.getParameters().length == 1) {
-                isNeededConstructor = hasLepContextNamedParameter(it) && isLepContextConstructor(it, lepContextTypes);
+                Parameter parameter = it.getParameters()[0];
+                isNeededConstructor = parameter.getName().equals(LEP_CONTEXT_NAME) && isLepContextConstructor(it, lepContextTypes);
             }
             if (!isNeededConstructor) {
                 log.warn("Constructor {} is not suitable for LepConstructor annotation. " +
@@ -345,11 +344,6 @@ public class LepServiceTransformation extends AbstractASTTransformation {
         boolean hasLepContextTypedConstructor = constructors.stream()
             .anyMatch(it -> isLepContextConstructor(it, LEP_CONTEXT_CONSTRUCTOR_TYPES));
         return hasLepContextTypedConstructor ? LEP_CONTEXT_CONSTRUCTOR_TYPES : LEP_CONTEXT_FALLBACK_TYPES;
-    }
-
-    private static boolean hasLepContextNamedParameter(ConstructorNode constructorNode) {
-        Parameter[] parameters = constructorNode.getParameters();
-        return parameters.length == 1 && parameters[0].getName().equals(LEP_CONTEXT_NAME);
     }
 
     private static boolean isLepContextConstructor(ConstructorNode constructorNode, Set<String> lepContextTypes) {
