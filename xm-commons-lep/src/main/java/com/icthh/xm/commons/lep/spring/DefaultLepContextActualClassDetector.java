@@ -1,6 +1,7 @@
 package com.icthh.xm.commons.lep.spring;
 
 import com.icthh.xm.commons.lep.api.BaseLepContext;
+import com.icthh.xm.commons.lep.api.LepContextWrapper;
 import com.icthh.xm.commons.logging.util.BasePackageDetector;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +24,7 @@ public class DefaultLepContextActualClassDetector implements LepContextActualCla
 
         Set<Class<? extends BaseLepContext>> classes = reflections.getSubTypesOf(BaseLepContext.class);
         classes.remove(DefaultLepContext.class);
+        classes.removeIf(type -> type.isAnnotationPresent(LepContextWrapper.class));
         removeParentClasses(classes);
 
         Class<? extends BaseLepContext> lepContextClass = DefaultLepContext.class;

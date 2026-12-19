@@ -1,6 +1,7 @@
 package com.icthh.xm.commons.lep.processor;
 
 import com.icthh.xm.commons.lep.api.BaseLepContext;
+import com.icthh.xm.commons.lep.api.LepContextWrapper;
 import com.squareup.javapoet.ClassName;
 import com.squareup.javapoet.JavaFile;
 import com.squareup.javapoet.MethodSpec;
@@ -74,6 +75,7 @@ public class GroovyMapWrapperProcessor extends AbstractProcessor {
 
             // Define the wrapper class builder
             TypeSpec.Builder classBuilder = TypeSpec.classBuilder("GroovyMapLepContextWrapper")
+                .addAnnotation(LepContextWrapper.class)
                 .addSuperinterface(ParameterizedTypeName.get(Map.class, String.class, Object.class))
                 .superclass(baseClassName)
                 .addModifiers(PUBLIC);

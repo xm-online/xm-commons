@@ -2,6 +2,7 @@ package com.icthh.xm.commons.lep.spring;
 
 import com.icthh.xm.commons.lep.TargetProceedingLep;
 import com.icthh.xm.commons.lep.api.BaseLepContext;
+import com.icthh.xm.commons.lep.api.LepContextWrapper;
 import com.icthh.xm.commons.lep.api.LepEngine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
@@ -25,6 +26,7 @@ public class TestLepContextCustomizer implements LepContextCustomizer {
 
     }
 
+    @LepContextWrapper
     public static class CustomTestLepContext extends LepContext {
 
         public int count = 1;
