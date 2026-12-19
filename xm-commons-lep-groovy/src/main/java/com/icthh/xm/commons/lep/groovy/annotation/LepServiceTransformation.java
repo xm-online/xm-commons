@@ -60,7 +60,7 @@ public class LepServiceTransformation extends AbstractASTTransformation {
     private volatile static Set<String> LEP_CONTEXT_TYPE_HIERARCHY; // all classes and interfaces in hierarchy
     private volatile static Set<String> LEP_CONTEXT_CLASS_HIERARCHY; // all classes to BaseLepContext
     private volatile static Set<String> LEP_CONTEXT_CONSTRUCTOR_TYPES;
-    private static final Set<String> LEP_CONTEXT_FALLBACK_CONSTRUCTOR_TYPES = Set.of(Map.class.getName(), Object.class.getName());
+    private static final Set<String> LEP_CONTEXT_FALLBACK_TYPES = Set.of(Map.class.getName(), Object.class.getName());
 
     public static final String LEP_CONTEXT_NAME = "lepContext";
 
@@ -83,7 +83,7 @@ public class LepServiceTransformation extends AbstractASTTransformation {
         LEP_CONTEXT_CLASS_HIERARCHY = Set.copyOf(toCanonicalNames(classHierarchy));
         LEP_CONTEXT_TYPE_HIERARCHY = Set.copyOf(toCanonicalNames(typeHierarchy));
         LEP_CONTEXT_CONSTRUCTOR_TYPES = LEP_CONTEXT_TYPE_HIERARCHY.stream()
-            .filter(not(LEP_CONTEXT_FALLBACK_CONSTRUCTOR_TYPES::contains))
+            .filter(not(LEP_CONTEXT_FALLBACK_TYPES::contains))
             .collect(toUnmodifiableSet());
         LEP_CONTEXT_FIELDS = Map.copyOf(fields);
     }
@@ -256,7 +256,9 @@ public class LepServiceTransformation extends AbstractASTTransformation {
     }
 
     private static boolean lepContextConventionField(FieldNode field) {
-        return field.getName().equals(LEP_CONTEXT_NAME) && (field.isDynamicTyped() || LEP_CONTEXT_TYPE_HIERARCHY.contains(field.getType().getName()));
+        String fieldType = field.getType().getName();
+        return field.getName().equals(LEP_CONTEXT_NAME)
+            && (field.isDynamicTyped() || LEP_CONTEXT_TYPE_HIERARCHY.contains(fieldType) || LEP_CONTEXT_FALLBACK_TYPES.contains(fieldType));
     }
 
     private static boolean canBeInjected(FieldNode field) {
@@ -321,14 +323,15 @@ public class LepServiceTransformation extends AbstractASTTransformation {
 
     private Optional<ConstructorNode> findExistingLepConstructor(ClassNode classNode) {
         List<ConstructorNode> constructors = classNode.getDeclaredConstructors();
-        Set<String> lepContextTypes = lepContextConstructorTypes(constructors);
+        Set<String> lepContextTypes = lepContextConstructorTypes(constructors.stream()
+            .filter(LepServiceTransformation::hasLepContextNamedParameter)
+            .toList());
         return constructors.stream().filter(it -> {
             boolean isNeededConstructor = false;
             if (it.getParameters().length == 0) {
                 isNeededConstructor = true;
             } else if (it.getParameters().length == 1) {
-                Parameter parameter = it.getParameters()[0];
-                isNeededConstructor = parameter.getName().equals(LEP_CONTEXT_NAME) && isLepContextConstructor(it, lepContextTypes);
+                isNeededConstructor = hasLepContextNamedParameter(it) && isLepContextConstructor(it, lepContextTypes);
             }
             if (!isNeededConstructor) {
                 log.warn("Constructor {} is not suitable for LepConstructor annotation. " +
@@ -341,7 +344,12 @@ public class LepServiceTransformation extends AbstractASTTransformation {
     private static Set<String> lepContextConstructorTypes(List<ConstructorNode> constructors) {
         boolean hasLepContextTypedConstructor = constructors.stream()
             .anyMatch(it -> isLepContextConstructor(it, LEP_CONTEXT_CONSTRUCTOR_TYPES));
-        return hasLepContextTypedConstructor ? LEP_CONTEXT_CONSTRUCTOR_TYPES : LEP_CONTEXT_FALLBACK_CONSTRUCTOR_TYPES;
+        return hasLepContextTypedConstructor ? LEP_CONTEXT_CONSTRUCTOR_TYPES : LEP_CONTEXT_FALLBACK_TYPES;
+    }
+
+    private static boolean hasLepContextNamedParameter(ConstructorNode constructorNode) {
+        Parameter[] parameters = constructorNode.getParameters();
+        return parameters.length == 1 && parameters[0].getName().equals(LEP_CONTEXT_NAME);
     }
 
     private static boolean isLepContextConstructor(ConstructorNode constructorNode, Set<String> lepContextTypes) {
