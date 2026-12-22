@@ -1,51 +1,38 @@
 package com.icthh.xm.commons.topic.service;
 
-import tools.jackson.databind.ObjectMapper;
-import com.icthh.xm.commons.config.client.api.RefreshableConfiguration;
-import com.icthh.xm.commons.tenant.YamlMapperUtils;
+import com.icthh.xm.commons.config.client.api.AbstractMultiFileConfiguration;
 import com.icthh.xm.commons.topic.domain.DynamicConsumer;
+import com.icthh.xm.commons.topic.domain.TopicConfig;
 import com.icthh.xm.commons.topic.domain.TopicConsumersSpec;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.stereotype.Component;
-import org.springframework.util.AntPathMatcher;
-import org.springframework.util.StringUtils;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+/**
+ * Topic consumers of a tenant, collected from topic-consumers.yml and topic-consumers/*.yml.
+ */
 @Slf4j
 @Component
-public class TopicConfigurationService implements RefreshableConfiguration, ApplicationListener<ApplicationReadyEvent> {
-
-    private static final String TENANT_NAME = "tenant";
+public class TopicConfigurationService extends AbstractMultiFileConfiguration<TopicConsumersSpec>
+    implements ApplicationListener<ApplicationReadyEvent> {
 
     private final AtomicBoolean applicationReady = new AtomicBoolean(false);
-    private AntPathMatcher matcher = new AntPathMatcher();
-    private ObjectMapper ymlMapper = YamlMapperUtils.yamlDefaultMapper();
-
-    private final String configPath;
 
     private final TopicDynamicConsumerConfiguration topicDynamicConsumerConfiguration;
 
     public TopicConfigurationService(@Value("${spring.application.name}") String appName,
                                      TopicDynamicConsumerConfiguration topicDynamicConsumerConfiguration) {
-        this.configPath = "/config/tenants/{tenant}/" + appName + "/topic-consumers.yml";
+        super(TopicConsumersSpec.class, "/config/tenants/{tenant}/" + appName + "/topic-consumers");
         this.topicDynamicConsumerConfiguration = topicDynamicConsumerConfiguration;
-    }
-
-    @Override
-    public void onRefresh(String updatedKey, String config) {
-        refreshConfig(updatedKey, config);
-    }
-
-    @Override
-    public boolean isListeningConfiguration(String updatedKey) {
-        return matcher.match(configPath, updatedKey);
     }
 
     @Override
@@ -60,15 +47,12 @@ public class TopicConfigurationService implements RefreshableConfiguration, Appl
         return topicDynamicConsumerConfiguration.getTenantTopicConsumers();
     }
 
-    private void refreshConfig(String updatedKey, String config) {
-        String tenantKey = extractTenant(updatedKey);
-
-        if (StringUtils.isEmpty(config)) {
+    @Override
+    protected void onTenantSpecsChanged(String tenantKey, List<TopicConsumersSpec> specs) {
+        if (specs.isEmpty()) {
             topicDynamicConsumerConfiguration.remove(tenantKey);
         } else {
-            readSpec(updatedKey, config).ifPresentOrElse(spec -> {
-                topicDynamicConsumerConfiguration.refreshConfig(spec.getTopics(), tenantKey);
-            }, () -> log.warn("Skip processing of configuration: [{}]. Specification is null", updatedKey));
+            topicDynamicConsumerConfiguration.refreshConfig(mergeTopics(tenantKey, specs), tenantKey);
         }
 
         if (applicationReady.get()) {
@@ -76,17 +60,33 @@ public class TopicConfigurationService implements RefreshableConfiguration, Appl
         }
     }
 
-    private String extractTenant(final String updatedKey) {
-        return matcher.extractUriTemplateVariables(configPath, updatedKey).get(TENANT_NAME);
+    @Override
+    protected boolean isLastValidSpecKept() {
+        return true;
     }
 
-    private Optional<TopicConsumersSpec> readSpec(String updatedKey, String config) {
-        try {
-            return Optional.of(ymlMapper.readValue(config, TopicConsumersSpec.class));
-        } catch (Exception e) {
-            log.error("Error read topic specification from path: {}", updatedKey, e);
+    /**
+     * A consumer is identified by the topic config key, so a key that is already used by a previous file is skipped:
+     * otherwise two configs would replace each other, with a consumer restart, on every refresh.
+     */
+    private List<TopicConfig> mergeTopics(String tenantKey, List<TopicConsumersSpec> specs) {
+        List<TopicConfig> topics = new ArrayList<>();
+        Set<String> usedKeys = new HashSet<>();
+        for (TopicConsumersSpec spec : specs) {
+            List<TopicConfig> fileTopics = spec.getTopics() == null ? List.of() : spec.getTopics();
+            fileTopics.stream()
+                .filter(topic -> !isKeyUsed(tenantKey, topic, usedKeys))
+                .forEach(topics::add);
+            fileTopics.stream().map(TopicConfig::getKey).forEach(usedKeys::add);
         }
+        return topics;
+    }
 
-        return Optional.empty();
+    private boolean isKeyUsed(String tenantKey, TopicConfig topic, Set<String> usedKeys) {
+        boolean used = usedKeys.contains(topic.getKey());
+        if (used) {
+            log.error("[{}] Skip topic config, its key is already used in another file: [{}]", tenantKey, topic);
+        }
+        return used;
     }
 }

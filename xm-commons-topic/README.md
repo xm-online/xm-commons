@@ -26,6 +26,16 @@ topics:
   partitions: 16
 ```
 
+### Several files
+Topics can be split into files: besides `topic-consumers.yml` the service reads every `topic-consumers/*.yml`
+(files in nested folders are ignored). All files have the same format and `topic-consumers.yml` is optional.
+
+- The consumers of a tenant are all topics of all its files. When files are added, changed or deleted, the consumers are
+  refreshed once, after the whole batch of changes is received; unchanged consumers are not restarted.
+- `key` must be unique among all files. If it is repeated in another file, the topic of the first file is used and an error
+  is logged. `topic-consumers.yml` goes first, then `topic-consumers/*.yml` in the order of names.
+- If the new content of a file can not be read, its last valid content stays in use.
+
 ### Description
 
 | Property | Type | Description                                                                                             |

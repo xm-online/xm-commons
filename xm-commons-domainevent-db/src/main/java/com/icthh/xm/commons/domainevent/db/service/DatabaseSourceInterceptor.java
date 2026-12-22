@@ -90,14 +90,17 @@ public class DatabaseSourceInterceptor implements Interceptor, Serializable {
 
     private void publishEvent(Object entity, Object id, Object[] currentState, Object[] previousState,
                               String[] propertyNames, DefaultDomainEventOperation operation) {
-        DbSourceConfig sourceConfig = xmDomainEventConfiguration.getDbSourceConfig(tenantContextHolder.getTenantKey(), DB.getCode());
-        if (sourceConfig != null && sourceConfig.isEnabled() && sourceConfig.getFilter() != null) {
+        List<DbSourceConfig> sourceConfigs = xmDomainEventConfiguration
+            .getDbSourceConfigs(tenantContextHolder.getTenantKey(), DB.getCode()).stream()
+            .filter(it -> it.isEnabled() && it.getFilter() != null)
+            .toList();
+
+        if (!sourceConfigs.isEmpty()) {
             String tableName = findTableName(entity);
             log.trace("publishEvent: tableName: {}, id: {}, operation: {}", tableName, id, operation);
 
             JpaEntityContext context = buildJpaEntityContext(entity, id, currentState, previousState, propertyNames, operation);
-
-            if (isIntercepted(tableName, sourceConfig, context)) {
+            if (sourceConfigs.stream().anyMatch(it -> isIntercepted(tableName, it, context))) {
                 DomainEvent dbDomainEvent = jpaEntityMapper.map(context);
                 log.trace("DomainEvent before publish: {}", dbDomainEvent);
                 eventPublisher.publish(DB.getCode(), dbDomainEvent);

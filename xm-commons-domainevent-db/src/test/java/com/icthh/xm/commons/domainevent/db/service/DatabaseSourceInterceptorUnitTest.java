@@ -156,7 +156,7 @@ public class DatabaseSourceInterceptorUnitTest {
     public void onFlushDirty_notProcessConfig_withEnableFalse() {
 
         DbSourceConfig sourceConfig = buildDbSourceConfig(false, null);
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
 
         databaseSourceInterceptor.onFlushDirty(null, null, null, null, null, null);
 
@@ -171,7 +171,7 @@ public class DatabaseSourceInterceptorUnitTest {
     public void onFlushDirty_shouldConfigTrueAndFilterNull() {
 
         DbSourceConfig sourceConfig = buildDbSourceConfig(true, null);
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
         Entity entity = buildEntity(TYPE_KEY, NAME, STATE, KEY, DESCRIPTION, true);
 
         databaseSourceInterceptor.onFlushDirty(entity, ID, new Object[]{}, new Object[]{}, new String[]{}, null);
@@ -190,7 +190,7 @@ public class DatabaseSourceInterceptorUnitTest {
         String config = readConfigFile("/dbSourceConfig.yml");
         DbSourceConfig sourceConfig = objectMapper.readValue(config, DbSourceConfig.class);
 
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
         doReturn(true).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());
 
@@ -222,7 +222,7 @@ public class DatabaseSourceInterceptorUnitTest {
         String config = readConfigFile("/dbSourceConfig.yml");
         DbSourceConfig sourceConfig = objectMapper.readValue(config, DbSourceConfig.class);
 
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
         doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(true).when(databaseDslFilter).lepFiltering(any(), any(), any());
 
@@ -249,12 +249,47 @@ public class DatabaseSourceInterceptorUnitTest {
 
     @Test
     @SneakyThrows
+    public void onFlushDirty_publishOnceWhenFiltersOfSeveralFilesMatch() {
+        verifyPublishedWithFileFilters(true, true, 1);
+    }
+
+    @Test
+    @SneakyThrows
+    public void onFlushDirty_publishWhenOnlyFilterOfSecondFileMatches() {
+        verifyPublishedWithFileFilters(false, true, 1);
+    }
+
+    @Test
+    @SneakyThrows
+    public void onFlushDirty_notPublishWhenNoFileMatches() {
+        verifyPublishedWithFileFilters(false, false, 0);
+    }
+
+    private void verifyPublishedWithFileFilters(boolean first, boolean second, int published) {
+        doReturn(List.of(buildDbSourceConfig(true, buildFilter("FIRST")), buildDbSourceConfig(true, buildFilter("SECOND"))))
+            .when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
+        doReturn(first).when(databaseFilter).lepFiltering(eq("FIRST"), any(), any());
+        doReturn(second).when(databaseFilter).lepFiltering(eq("SECOND"), any(), any());
+
+        databaseSourceInterceptor.onFlushDirty(
+            buildEntity(TYPE_KEY, NAME, STATE, KEY, DESCRIPTION, true),
+            ID,
+            new Object[]{TYPE_KEY},
+            new Object[]{TYPE_KEY},
+            new String[]{TYPE_KEY_FIELD},
+            null);
+
+        verify(eventPublisher, times(published)).publish(eq(DB.getCode()), any());
+    }
+
+    @Test
+    @SneakyThrows
     public void onFlushDirty_processEntityWithoutTableAnnotation() {
 
         String config = readConfigFile("/dbSourceConfigEmptyEntityName.yml");
         DbSourceConfig sourceConfig = objectMapper.readValue(config, DbSourceConfig.class);
 
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
         doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());
         doReturn(new MetamodelMock()).when(entityManager).getMetamodel();
@@ -287,7 +322,7 @@ public class DatabaseSourceInterceptorUnitTest {
         String config = readConfigFile("/dbSourceConfig.yml");
         DbSourceConfig sourceConfig = objectMapper.readValue(config, DbSourceConfig.class);
 
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
         doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());
 
@@ -318,7 +353,7 @@ public class DatabaseSourceInterceptorUnitTest {
         String config = readConfigFile("/dbSourceConfig.yml");
         DbSourceConfig sourceConfig = objectMapper.readValue(config, DbSourceConfig.class);
 
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
         doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());
 
@@ -348,7 +383,7 @@ public class DatabaseSourceInterceptorUnitTest {
         String config = readConfigFile("/dbSourceConfig.yml");
         DbSourceConfig sourceConfig = objectMapper.readValue(config, DbSourceConfig.class);
 
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
         doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());
         EntityLink entityLink = new EntityLink("keyLink", "typeKeyLink", "nameLink");
@@ -378,7 +413,7 @@ public class DatabaseSourceInterceptorUnitTest {
         String config = readConfigFile("/dbSourceConfig.yml");
         DbSourceConfig sourceConfig = objectMapper.readValue(config, DbSourceConfig.class);
 
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
         doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());
 
@@ -404,7 +439,7 @@ public class DatabaseSourceInterceptorUnitTest {
         DbSourceConfig sourceConfig = objectMapper.readValue(config, DbSourceConfig.class);
 
         doReturn(true).when(typeKeyAwareJpaEntityMapper).isIncludeCollections();
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
         doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());
 
@@ -430,7 +465,7 @@ public class DatabaseSourceInterceptorUnitTest {
         String config = readConfigFile("/dbSourceConfig.yml");
         DbSourceConfig sourceConfig = objectMapper.readValue(config, DbSourceConfig.class);
 
-        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(List.of(sourceConfig)).when(xmDomainEventConfiguration).getDbSourceConfigs(TENANT_KEY, DB.getCode());
         doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());
 
@@ -460,6 +495,12 @@ public class DatabaseSourceInterceptorUnitTest {
         sourceConfig.setFilter(filter);
 
         return sourceConfig;
+    }
+
+    private Filter buildFilter(String key) {
+        Filter filter = new Filter();
+        filter.setKey(key);
+        return filter;
     }
 
     private String readConfigFile(String path) {
