@@ -1,0 +1,30 @@
+{
+  "db config" : {
+    "filter" : {
+      "dsl" : { },
+      "key" : "default_db_filter"
+    },
+    "enabled" : true,
+    "transport" : "syncKafkaTransport"
+  },
+  "db transport" : "syncKafkaTransport",
+  "lep config" : {
+    "filter" : null,
+    "enabled" : false,
+    "transport" : "outboxTransport"
+  },
+  "lep transport" : "not configured",
+  "search config" : {
+    "filter" : null,
+    "enabled" : true,
+    "transport" : "outboxTransport"
+  },
+  "search transport" : "outboxTransport",
+  "web filters" : [ ],
+  "web headers" : [ ],
+  "web operation DELETE" : "orders deleted",
+  "web operation GET" : "orders viewed",
+  "web operation POST" : "orders created",
+  "web operation PUT" : "orders changed",
+  "web transport" : "not configured"
+}

@@ -1,0 +1,22 @@
+enabled: true
+sources:
+  db:
+    type: db
+    enabled: true
+    transport: syncKafkaTransport
+    filter:
+      key: default_db_filter
+      dsl: {}
+  search:
+    type: db
+    enabled: true
+    transport: outboxTransport
+  lep:
+    type: db
+    enabled: false
+    transport: outboxTransport
+  web:
+    type: web
+    enabled: false
+    transport: syncKafkaTransport
+    headers: [x-disabled]

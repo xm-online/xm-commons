@@ -1,0 +1,15 @@
+{
+  "db config" : null,
+  "db transport" : "not configured",
+  "lep config" : null,
+  "lep transport" : "not configured",
+  "search config" : null,
+  "search transport" : "not configured",
+  "web filters" : [ ],
+  "web headers" : [ ],
+  "web operation DELETE" : "orders deleted",
+  "web operation GET" : "orders viewed",
+  "web operation POST" : "orders created",
+  "web operation PUT" : "orders changed",
+  "web transport" : "syncKafkaTransport"
+}

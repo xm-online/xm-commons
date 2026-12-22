@@ -1,0 +1,6 @@
+enabled: false
+sources:
+  db:
+    type: db
+    enabled: true
+    transport: syncKafkaTransport
