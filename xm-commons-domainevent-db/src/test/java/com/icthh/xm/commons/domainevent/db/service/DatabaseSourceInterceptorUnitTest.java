@@ -486,6 +486,20 @@ public class DatabaseSourceInterceptorUnitTest {
     }
 
     @Test
+    public void onSave_shouldNotPublish_whenMatchFilterAndColumnIsNull() {
+        mockDslFilter(STATE_KEY_FIELD, "match", "(.|\\s)*\\S(.|\\s)*");
+
+        databaseSourceInterceptor.onSave(
+            buildEntity(TYPE_KEY, NAME, null, KEY, DESCRIPTION, true),
+            ID,
+            new Object[]{TYPE_KEY, null},
+            new String[]{TYPE_KEY_FIELD, STATE_KEY_FIELD},
+            null);
+
+        verify(eventPublisher, times(0)).publish(any(), any());
+    }
+
+    @Test
     public void onSave_shouldPublish_whenTypeKeyIsNull() {
         mockDslFilter(NAME_FIELD, NAME);
 
@@ -501,8 +515,12 @@ public class DatabaseSourceInterceptorUnitTest {
         assertEquals("", eventCaptor.getValue().getAggregateType());
     }
 
-    @SneakyThrows
     private void mockDslFilter(String column, String value) {
+        mockDslFilter(column, "equals", value);
+    }
+
+    @SneakyThrows
+    private void mockDslFilter(String column, String operator, String value) {
         DbSourceConfig sourceConfig = objectMapper.readValue("""
             type: db
             enabled: true
@@ -514,8 +532,8 @@ public class DatabaseSourceInterceptorUnitTest {
                     query:
                       columns:
                         %s:
-                          equals: %s
-            """.formatted(column, value), DbSourceConfig.class);
+                          %s: %s
+            """.formatted(column, operator, value), DbSourceConfig.class);
         doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
         doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());

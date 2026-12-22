@@ -23,7 +23,8 @@ public class Column {
 
     public boolean match(String value) {
 
-        if (value == null) {
+        boolean isNull = value == null;
+        if (isNull) {
             value = "null";
         }
 
@@ -40,7 +41,7 @@ public class Column {
             return !notEquals.equals(value);
         }
         if (Objects.nonNull(match)) {
-            return Pattern.matches(match, value);
+            return !isNull && Pattern.matches(match, value);
         }
 
         return false;
