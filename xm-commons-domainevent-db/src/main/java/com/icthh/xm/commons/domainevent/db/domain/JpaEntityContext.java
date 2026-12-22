@@ -24,6 +24,9 @@ public class JpaEntityContext {
 
         if (propertyNameToStates.containsKey(property)) {
             State state = propertyNameToStates.get(property);
+            if (state.current() == null && state.previous() == null) {
+                return StringUtils.EMPTY;
+            }
             return state.current() != null ? state.current().toString() : state.previous().toString();
         }
 
