@@ -7,6 +7,8 @@ import com.icthh.xm.commons.tenant.YamlMapperUtils;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,6 +26,7 @@ public class CustomGaugeConfiguration implements RefreshableConfiguration {
 
     private final ObjectMapper mapper = YamlMapperUtils.yamlDefaultMapper();
     private final AntPathMatcher matcher = new AntPathMatcher();
+    private final Map<String, List<CustomGauge>> gaugesByTenant = new ConcurrentHashMap<>();
 
     private final MeterRegistry meterRegistry;
     private final CustomGaugeService customGaugeService;
@@ -40,11 +43,23 @@ public class CustomGaugeConfiguration implements RefreshableConfiguration {
         this.mappingPath = "/config/tenants/{tenantName}/" + appName + "/gauge-metrics.yml";
     }
 
+    /**
+     * Gauge metrics configured for the tenant; empty when there are none.
+     * <p>
+     * Must stay public: it has no usages in Java code, it is called by name from the SpEL expression of the
+     * {@code gauge} option in the LEP point descriptor ({@code lep-points/*.json}), which lists the possible
+     * LEP keys for the flow editor.
+     */
+    public List<CustomGauge> findAllGauges(String tenantKey) {
+        return gaugesByTenant.getOrDefault(tenantKey, List.of());
+    }
+
     public void onRefresh(String updatedKey, String config) {
         try {
             String tenant = matcher.extractUriTemplateVariables(mappingPath, updatedKey).get(TENANT_NAME);
 
             if (StringUtils.isBlank(config)) {
+                gaugesByTenant.remove(tenant);
                 cleanupTenant(tenant);
                 return;
             }
@@ -52,6 +67,7 @@ public class CustomGaugeConfiguration implements RefreshableConfiguration {
             List<CustomGauge> metrics = mapper.readValue(config, new TypeReference<>() {});
             log.info("Gauge metric configuration updated for tenant [{}]: {} metrics", tenant, metrics.size());
 
+            gaugesByTenant.put(tenant, List.copyOf(metrics));
             cleanupTenant(tenant);
             metrics.forEach(gauge -> registerGauge(gauge, tenant));
 
