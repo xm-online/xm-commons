@@ -40,7 +40,8 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
     private final InitSourceEventPublisher initSourceEventPublisher;
     private final ApplicationContext applicationContext;
 
-    private final Map<String, TenantDomainEventConfig> configByTenant = new ConcurrentHashMap<>();
+    // tenantKey -> source key -> source joined from all files
+    private final Map<String, Map<String, SourceConfig>> sourcesByTenant = new ConcurrentHashMap<>();
 
     public XmDomainEventConfiguration(@Value("${spring.application.name}") String appName,
                                       InitSourceEventPublisher initSourceEventPublisher,
@@ -59,14 +60,16 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
     }
 
     private <T extends SourceConfig> T getSourceConfig(String tenantKey, String source, Class<T> type) {
-        SourceConfig sourceConfig = getTenantConfig(tenantKey).sources().get(source);
+        SourceConfig sourceConfig = getSources(tenantKey).get(source);
         return type.isInstance(sourceConfig) ? type.cast(sourceConfig) : null;
     }
 
     public Transport getTransport(String tenantKey, String source) {
         Objects.requireNonNull(tenantKey, "Tenant key does not exists!");
         return Optional
-            .ofNullable(getTenantConfig(tenantKey).transports().get(source))
+            .ofNullable(getSources(tenantKey).get(source))
+            .filter(SourceConfig::isEnabled)
+            .map(it -> applicationContext.getBean(it.getTransport(), Transport.class))
             .orElseThrow(() -> new IllegalStateException(
                 String.format("Transport is not configured for tenant: %s and source: %s", tenantKey, source))
             );
@@ -76,12 +79,12 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
     protected void onTenantSpecsChanged(String tenantKey, List<EventPublisherConfig> specs) {
         List<EventPublisherConfig> enabledSpecs = specs.stream().filter(EventPublisherConfig::isEnabled).toList();
         if (enabledSpecs.isEmpty()) {
-            configByTenant.remove(tenantKey);
+            sourcesByTenant.remove(tenantKey);
             return;
         }
 
         Map<String, SourceConfig> sources = mergeSources(enabledSpecs);
-        configByTenant.put(tenantKey, new TenantDomainEventConfig(sources, getTransports(tenantKey, sources)));
+        sourcesByTenant.put(tenantKey, sources);
         initSourceEventPublisher.publish(tenantKey, sources.values());
     }
 
@@ -90,8 +93,8 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
         return false;
     }
 
-    private TenantDomainEventConfig getTenantConfig(String tenantKey) {
-        return configByTenant.getOrDefault(tenantKey, TenantDomainEventConfig.EMPTY);
+    private Map<String, SourceConfig> getSources(String tenantKey) {
+        return sourcesByTenant.getOrDefault(tenantKey, Map.of());
     }
 
     private Map<String, SourceConfig> mergeSources(List<EventPublisherConfig> specs) {
@@ -144,21 +147,6 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
         Set<T> union = new LinkedHashSet<>(first);
         union.addAll(second);
         return union;
-    }
-
-    private Map<String, Transport> getTransports(String tenantKey, Map<String, SourceConfig> sources) {
-        Map<String, Transport> transports = new HashMap<>();
-        sources.forEach((source, config) -> {
-            if (!config.isEnabled()) {
-                return;
-            }
-            try {
-                transports.put(source, applicationContext.getBean(config.getTransport(), Transport.class));
-            } catch (Exception e) {
-                log.error("[{}] Transport {} of source {} is not available", tenantKey, config.getTransport(), source, e);
-            }
-        });
-        return transports;
     }
 
     private Optional<WebSourceConfig> getEnabledWebSource(String tenantKey) {
@@ -229,13 +217,5 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
             name = StringUtils.substringAfter(name, "/");
         }
         return StringUtils.defaultIfBlank(StringUtils.substringBefore(name, "/"), "unknown");
-    }
-
-    /**
-     * State of a tenant. It is immutable and is replaced as a whole, so a reader never sees a half of an update.
-     */
-    private record TenantDomainEventConfig(Map<String, SourceConfig> sources, Map<String, Transport> transports) {
-
-        private static final TenantDomainEventConfig EMPTY = new TenantDomainEventConfig(Map.of(), Map.of());
     }
 }

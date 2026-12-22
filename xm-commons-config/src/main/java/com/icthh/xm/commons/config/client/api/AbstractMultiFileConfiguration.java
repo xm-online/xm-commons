@@ -7,10 +7,10 @@ import org.springframework.util.AntPathMatcher;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 
 /**
  * Base for a tenant yml specification that is located in {spec}.yml and, optionally, in {spec}/*.yml.
@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public abstract class AbstractMultiFileConfiguration<S> implements RefreshableConfiguration {
 
     private static final String TENANT_NAME = "tenant";
+    private static final String TENANT_PATTERN = "/config/tenants/{" + TENANT_NAME + "}/**";
 
     private final AntPathMatcher matcher = new AntPathMatcher();
     private final ObjectMapper ymlMapper = YamlMapperUtils.yamlDefaultMapper();
@@ -33,7 +34,7 @@ public abstract class AbstractMultiFileConfiguration<S> implements RefreshableCo
     private final String filePattern;
     private final String folderPattern;
 
-    // tenantKey -> file path -> file content
+    // tenantKey -> file path -> file content; in the order of paths {spec}.yml goes before {spec}/*.yml
     private final Map<String, Map<String, S>> specsByTenant = new ConcurrentHashMap<>();
 
     /**
@@ -48,32 +49,30 @@ public abstract class AbstractMultiFileConfiguration<S> implements RefreshableCo
 
     @Override
     public boolean isListeningConfiguration(String updatedKey) {
-        return isMainFile(updatedKey) || matcher.match(folderPattern, updatedKey);
+        return matcher.match(filePattern, updatedKey) || matcher.match(folderPattern, updatedKey);
     }
 
     @Override
     public void onRefresh(String updatedKey, String config) {
-        Map<String, S> specs = specsByTenant.computeIfAbsent(extractTenant(updatedKey), key -> new ConcurrentHashMap<>());
+        Map<String, S> specs = specsByTenant.computeIfAbsent(extractTenant(updatedKey), key -> new ConcurrentSkipListMap<>());
         if (StringUtils.isEmpty(config)) {
             specs.remove(updatedKey);
             return;
         }
 
-        S spec = readSpec(updatedKey, config);
-        if (spec != null) {
-            specs.put(updatedKey, spec);
-        } else if (!isLastValidSpecKept()) {
-            specs.remove(updatedKey);
+        try {
+            specs.put(updatedKey, ymlMapper.readValue(config, specType));
+        } catch (Exception e) {
+            log.error("Error reading {} from path: {}", specType.getSimpleName(), updatedKey, e);
+            if (!isLastValidSpecKept()) {
+                specs.remove(updatedKey);
+            }
         }
     }
 
     @Override
     public void refreshFinished(Collection<String> paths) {
-        paths.stream()
-            .filter(this::isListeningConfiguration)
-            .map(this::extractTenant)
-            .distinct()
-            .forEach(this::updateTenant);
+        paths.stream().map(this::extractTenant).distinct().forEach(this::updateTenant);
     }
 
     /**
@@ -92,39 +91,13 @@ public abstract class AbstractMultiFileConfiguration<S> implements RefreshableCo
 
     private void updateTenant(String tenantKey) {
         try {
-            onTenantSpecsChanged(tenantKey, getOrderedSpecs(tenantKey));
+            onTenantSpecsChanged(tenantKey, List.copyOf(specsByTenant.getOrDefault(tenantKey, Map.of()).values()));
         } catch (Exception e) {
             log.error("[{}] Error updating {} by configuration files", tenantKey, specType.getSimpleName(), e);
         }
     }
 
-    private List<S> getOrderedSpecs(String tenantKey) {
-        Comparator<String> mainFileFirst = Comparator.comparing(path -> !isMainFile(path));
-        return specsByTenant.getOrDefault(tenantKey, Map.of()).entrySet().stream()
-            .sorted(Map.Entry.comparingByKey(mainFileFirst.thenComparing(Comparator.naturalOrder())))
-            .map(Map.Entry::getValue)
-            .toList();
-    }
-
-    private S readSpec(String updatedKey, String config) {
-        try {
-            S spec = ymlMapper.readValue(config, specType);
-            if (spec == null) {
-                log.warn("Skip processing of configuration: [{}]. Specification is null", updatedKey);
-            }
-            return spec;
-        } catch (Exception e) {
-            log.error("Error reading {} from path: {}", specType.getSimpleName(), updatedKey, e);
-            return null;
-        }
-    }
-
-    private boolean isMainFile(String path) {
-        return matcher.match(filePattern, path);
-    }
-
     private String extractTenant(String path) {
-        String pattern = isMainFile(path) ? filePattern : folderPattern;
-        return matcher.extractUriTemplateVariables(pattern, path).get(TENANT_NAME);
+        return matcher.extractUriTemplateVariables(TENANT_PATTERN, path).get(TENANT_NAME);
     }
 }
