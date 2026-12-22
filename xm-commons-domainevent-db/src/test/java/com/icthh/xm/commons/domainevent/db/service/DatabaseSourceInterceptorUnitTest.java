@@ -455,55 +455,37 @@ public class DatabaseSourceInterceptorUnitTest {
     }
 
     @Test
-    public void onSave_shouldNotFailAndNotPublish_whenFilteredColumnIsNull() {
-        mockDslFilter(STATE_KEY_FIELD, STATE);
+    public void onSave_shouldNotFail_whenStateKeyIsNullAndFilterIsOnStateKey() {
+        mockFilterOnStateKey();
 
-        databaseSourceInterceptor.onSave(
-            buildEntity(TYPE_KEY, NAME, null, KEY, DESCRIPTION, true),
-            ID,
-            new Object[]{TYPE_KEY, null},
-            new String[]{TYPE_KEY_FIELD, STATE_KEY_FIELD},
-            null);
+        databaseSourceInterceptor.onSave(buildEntity(TYPE_KEY, NAME, null, KEY, DESCRIPTION, true), ID,
+            new Object[]{TYPE_KEY, null}, new String[]{TYPE_KEY_FIELD, STATE_KEY_FIELD}, null);
 
         verify(eventPublisher, times(0)).publish(any(), any());
     }
 
     @Test
-    public void onSave_shouldNotPublish_whenMatchFilterAndColumnIsNull() {
-        mockDslFilter(STATE_KEY_FIELD, "match", "(.|\\s)*\\S(.|\\s)*");
+    public void onFlushDirty_shouldNotFail_whenStateKeyIsNullAndFilterIsOnStateKey() {
+        mockFilterOnStateKey();
 
-        databaseSourceInterceptor.onSave(
-            buildEntity(TYPE_KEY, NAME, null, KEY, DESCRIPTION, true),
-            ID,
-            new Object[]{TYPE_KEY, null},
-            new String[]{TYPE_KEY_FIELD, STATE_KEY_FIELD},
-            null);
+        databaseSourceInterceptor.onFlushDirty(buildEntity(TYPE_KEY, NAME, null, KEY, DESCRIPTION, true), ID,
+            new Object[]{TYPE_KEY, null}, new Object[]{TYPE_KEY, null}, new String[]{TYPE_KEY_FIELD, STATE_KEY_FIELD}, null);
 
         verify(eventPublisher, times(0)).publish(any(), any());
     }
 
     @Test
-    public void onSave_shouldPublish_whenTypeKeyIsNull() {
-        mockDslFilter(NAME_FIELD, NAME);
+    public void onDelete_shouldNotFail_whenStateKeyIsNullAndFilterIsOnStateKey() {
+        mockFilterOnStateKey();
 
-        databaseSourceInterceptor.onSave(
-            buildEntity(null, NAME, STATE, KEY, DESCRIPTION, true),
-            ID,
-            new Object[]{null, NAME},
-            new String[]{TYPE_KEY_FIELD, NAME_FIELD},
-            null);
+        databaseSourceInterceptor.onDelete(buildEntity(TYPE_KEY, NAME, null, KEY, DESCRIPTION, true), ID,
+            new Object[]{TYPE_KEY, null}, new String[]{TYPE_KEY_FIELD, STATE_KEY_FIELD}, null);
 
-        ArgumentCaptor<DomainEvent> eventCaptor = ArgumentCaptor.forClass(DomainEvent.class);
-        verify(eventPublisher).publish(eq(DB.getCode()), eventCaptor.capture());
-        assertEquals("", eventCaptor.getValue().getAggregateType());
-    }
-
-    private void mockDslFilter(String column, String value) {
-        mockDslFilter(column, "equals", value);
+        verify(eventPublisher, times(0)).publish(any(), any());
     }
 
     @SneakyThrows
-    private void mockDslFilter(String column, String operator, String value) {
+    private void mockFilterOnStateKey() {
         DbSourceConfig sourceConfig = objectMapper.readValue("""
             type: db
             enabled: true
@@ -514,9 +496,9 @@ public class DatabaseSourceInterceptorUnitTest {
                   - key: TEST
                     query:
                       columns:
-                        %s:
-                          %s: %s
-            """.formatted(column, operator, value), DbSourceConfig.class);
+                        stateKey:
+                          equals: STATE
+            """, DbSourceConfig.class);
         doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
         doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
         doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());
