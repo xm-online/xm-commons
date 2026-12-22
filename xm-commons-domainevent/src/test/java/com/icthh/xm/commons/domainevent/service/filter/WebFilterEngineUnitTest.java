@@ -5,8 +5,8 @@ import com.icthh.xm.commons.domainevent.config.event.InitSourceEventPublisher;
 import com.icthh.xm.commons.domainevent.domain.DomainEvent;
 import com.icthh.xm.commons.domainevent.service.filter.lep.WebLepFilter;
 import com.icthh.xm.commons.tenant.TenantContextHolder;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationContext;
@@ -22,8 +22,8 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -53,7 +53,7 @@ public class WebFilterEngineUnitTest {
     @Mock
     private ContentCachingResponseWrapper response;
 
-    @Before
+    @BeforeEach
     public void init() {
         MockitoAnnotations.initMocks(this);
 
@@ -112,6 +112,7 @@ public class WebFilterEngineUnitTest {
 
         String enabledConfig = readConfigFile("/mappingDomainEvents.yml");
         xmDomainEventConfiguration.onRefresh(UPDATE_KEY, enabledConfig);
+        xmDomainEventConfiguration.refreshFinished(List.of(UPDATE_KEY));
 
         DomainEvent result = webFilterEngine.isIgnoreRequest(request, response, TENANT, createSupplier(createDomainEvent()));
         assertNull(result);
@@ -125,6 +126,7 @@ public class WebFilterEngineUnitTest {
 
         String enabledConfig = readConfigFile("/mappingDomainEvents.yml");
         xmDomainEventConfiguration.onRefresh(UPDATE_KEY, enabledConfig);
+        xmDomainEventConfiguration.refreshFinished(List.of(UPDATE_KEY));
 
         DomainEvent domainEvent = createDomainEvent();
         BiFunction<String[], String, DomainEvent> supplier = createSupplier(domainEvent);
@@ -148,6 +150,7 @@ public class WebFilterEngineUnitTest {
 
         String enabledConfig = readConfigFile("/mappingDomainEvents.yml");
         xmDomainEventConfiguration.onRefresh(UPDATE_KEY, enabledConfig);
+        xmDomainEventConfiguration.refreshFinished(List.of(UPDATE_KEY));
 
         DomainEvent result = webFilterEngine.isIgnoreRequest(request, response, TENANT, createSupplier(createDomainEvent()));
         assertNull(result);
@@ -161,6 +164,7 @@ public class WebFilterEngineUnitTest {
 
         String enabledConfig = readConfigFile("/mappingDomainEvents.yml");
         xmDomainEventConfiguration.onRefresh(UPDATE_KEY, enabledConfig);
+        xmDomainEventConfiguration.refreshFinished(List.of(UPDATE_KEY));
 
         DomainEvent domainEvent = createDomainEvent();
         DomainEvent result = webFilterEngine.isIgnoreRequest(request, response, TENANT, createSupplier(domainEvent));

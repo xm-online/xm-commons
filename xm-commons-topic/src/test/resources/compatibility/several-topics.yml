@@ -1,0 +1,18 @@
+---
+topics:
+  # order of keys is not alphabetical
+  - key: "ORDER.CREATED"
+    typeKey: "ORDER.CREATED"
+    topicName: ${environment.tenantName}_order
+    groupId: g1
+    retriesCount: -1
+    unknownField: ignored
+  - key: customer-changed
+    typeKey: SAME_TYPE_KEY
+    topicName: same_topic
+    groupId: g2
+    logBody: null
+  - key: ANOTHER_GROUP
+    typeKey: SAME_TYPE_KEY
+    topicName: same_topic
+    groupId: g3

@@ -1,0 +1,84 @@
+{
+  "db config" : {
+    "filter" : {
+      "dsl" : {
+        "customer" : [ {
+          "key" : "SEGMENT_NOT_EQUALS",
+          "query" : {
+            "columns" : {
+              "segment" : {
+                "equals" : null,
+                "in" : null,
+                "match" : null,
+                "notEquals" : "TEST",
+                "notIn" : null
+              }
+            }
+          }
+        }, {
+          "key" : "NAME_MATCH",
+          "query" : {
+            "columns" : {
+              "name" : {
+                "equals" : null,
+                "in" : null,
+                "match" : "^A.*$",
+                "notEquals" : null,
+                "notIn" : null
+              }
+            }
+          }
+        } ],
+        "product_order" : [ {
+          "key" : "STATE_IN",
+          "query" : {
+            "columns" : {
+              "state" : {
+                "equals" : null,
+                "in" : [ "COMPLETED", "CANCELLED" ],
+                "match" : null,
+                "notEquals" : null,
+                "notIn" : null
+              }
+            }
+          }
+        }, {
+          "key" : "TYPE_NOT_IN",
+          "query" : {
+            "columns" : {
+              "status" : {
+                "equals" : "ACTIVE",
+                "in" : null,
+                "match" : null,
+                "notEquals" : null,
+                "notIn" : null
+              },
+              "typeKey" : {
+                "equals" : null,
+                "in" : null,
+                "match" : null,
+                "notEquals" : null,
+                "notIn" : [ "ORDER.DRAFT", "ORDER.TEMPLATE" ]
+              }
+            }
+          }
+        } ]
+      },
+      "key" : "ORDER_ROWS"
+    },
+    "enabled" : true,
+    "transport" : "outboxTransport"
+  },
+  "db transport" : "outboxTransport",
+  "lep config" : null,
+  "lep transport" : "not configured",
+  "search config" : null,
+  "search transport" : "not configured",
+  "web filters" : [ ],
+  "web headers" : [ ],
+  "web operation DELETE" : "orders deleted",
+  "web operation GET" : "orders viewed",
+  "web operation POST" : "orders created",
+  "web operation PUT" : "orders changed",
+  "web transport" : "not configured"
+}
