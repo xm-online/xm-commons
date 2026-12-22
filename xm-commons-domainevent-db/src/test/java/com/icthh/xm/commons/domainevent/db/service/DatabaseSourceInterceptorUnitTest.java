@@ -469,23 +469,6 @@ public class DatabaseSourceInterceptorUnitTest {
     }
 
     @Test
-    public void onSave_shouldPublish_whenFilterChecksColumnForNull() {
-        mockDslFilter(STATE_KEY_FIELD, "\"null\"");
-
-        databaseSourceInterceptor.onSave(
-            buildEntity(TYPE_KEY, NAME, null, KEY, DESCRIPTION, true),
-            ID,
-            new Object[]{TYPE_KEY, null},
-            new String[]{TYPE_KEY_FIELD, STATE_KEY_FIELD},
-            null);
-
-        ArgumentCaptor<DomainEvent> eventCaptor = ArgumentCaptor.forClass(DomainEvent.class);
-        verify(eventPublisher).publish(eq(DB.getCode()), eventCaptor.capture());
-        DbDomainEventPayload payload = (DbDomainEventPayload) eventCaptor.getValue().getPayload();
-        assertNull(payload.getAfter().get(STATE_KEY_FIELD));
-    }
-
-    @Test
     public void onSave_shouldNotPublish_whenMatchFilterAndColumnIsNull() {
         mockDslFilter(STATE_KEY_FIELD, "match", "(.|\\s)*\\S(.|\\s)*");
 

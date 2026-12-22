@@ -21,7 +21,6 @@ import org.springframework.context.annotation.Lazy;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
@@ -54,7 +53,7 @@ public class TypeKeyAwareJpaEntityMapper implements JpaEntityMapper {
             jpaEntityContext.getDomainEventOperation(),
             UUID.randomUUID(),
             jpaEntityContext.getId().toString(), // what is composite id?
-            Objects.toString(jpaEntityContext.findPropertyStateValue(TYPE_KEY), ""),
+            jpaEntityContext.findPropertyStateValue(TYPE_KEY),
             dbDomainEventPayload
         );
     }

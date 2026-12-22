@@ -221,7 +221,7 @@ public class DatabaseSourceInterceptor implements Interceptor, Serializable {
 
             if (context.getPropertyNameToStates().containsKey(queryColumn)) {
                 String propertyStateValue = context.findPropertyStateValue(queryColumn);
-                if (propertyStateValue == null || isNotEmpty(propertyStateValue)) {
+                if (isNotEmpty(propertyStateValue)) {
                     Column column = columnEntry.getValue();
                     return column.match(propertyStateValue);
                 }

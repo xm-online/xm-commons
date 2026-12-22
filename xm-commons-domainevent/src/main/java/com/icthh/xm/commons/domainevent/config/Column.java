@@ -23,25 +23,22 @@ public class Column {
 
     public boolean match(String value) {
 
-        boolean isNull = value == null;
-        if (isNull) {
-            value = "null";
-        }
+        String text = value == null ? "null" : value;
 
         if (Objects.nonNull(in)) {
-            return in.contains(value);
+            return in.contains(text);
         }
         if (Objects.nonNull(notIn)) {
-            return !notIn.contains(value);
+            return !notIn.contains(text);
         }
         if (Objects.nonNull(equals)) {
-            return equals.equals(value);
+            return equals.equals(text);
         }
         if (Objects.nonNull(notEquals)) {
-            return !notEquals.equals(value);
+            return !notEquals.equals(text);
         }
         if (Objects.nonNull(match)) {
-            return !isNull && Pattern.matches(match, value);
+            return value != null && Pattern.matches(match, value);
         }
 
         return false;
