@@ -188,13 +188,20 @@ public class TopicConfigurationServiceUnitTest {
     }
 
     @Test
-    public void shouldSkipKeyUsedInPreviousFileUntilItIsReleased() {
+    public void shouldUseLastTopicWithSameKey() {
         refresh(FOLDER + "a.yml", topic("SAME", "a"));
         refresh(UPDATE_KEY, topic("SAME", "main"));
-        assertEquals(List.of("main"), topicNames());
-
-        refresh(UPDATE_KEY, null);
         assertEquals(List.of("a"), topicNames());
+
+        refresh(FOLDER + "a.yml", null);
+        assertEquals(List.of("main"), topicNames());
+    }
+
+    @Test
+    public void shouldIgnoreFileWithEmptyTopics() {
+        refresh(UPDATE_KEY, topic("MAIN", "main"));
+        refresh(FOLDER + "a.yml", "topics:\n");
+        assertEquals(List.of("main"), topicNames());
     }
 
     @Test

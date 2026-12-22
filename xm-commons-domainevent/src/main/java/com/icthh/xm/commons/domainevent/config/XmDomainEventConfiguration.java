@@ -5,7 +5,6 @@ import com.icthh.xm.commons.domainevent.config.event.InitSourceEventPublisher;
 import com.icthh.xm.commons.domainevent.domain.enums.DefaultDomainEventSource;
 import com.icthh.xm.commons.domainevent.service.Transport;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
@@ -14,7 +13,7 @@ import org.springframework.util.AntPathMatcher;
 
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -22,7 +21,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -31,7 +29,7 @@ import java.util.stream.Stream;
  * Every file is enabled on its own. When files describe the same source:
  * <ul>
  * <li>db dsl filters, web filters and web transformations are joined in the order of files, web headers are united;</li>
- * <li>transport and the key of the db filter are taken from the first file that has them, as a source has only one.</li>
+ * <li>transport and the key of the db filter are taken from the first file, as a source has only one.</li>
  * </ul>
  */
 @Slf4j
@@ -82,7 +80,7 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
             return;
         }
 
-        Map<String, SourceConfig> sources = mergeSources(tenantKey, enabledSpecs);
+        Map<String, SourceConfig> sources = mergeSources(enabledSpecs);
         configByTenant.put(tenantKey, new TenantDomainEventConfig(sources, getTransports(tenantKey, sources)));
         initSourceEventPublisher.publish(tenantKey, sources.values());
     }
@@ -96,70 +94,56 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
         return configByTenant.getOrDefault(tenantKey, TenantDomainEventConfig.EMPTY);
     }
 
-    private Map<String, SourceConfig> mergeSources(String tenantKey, List<EventPublisherConfig> specs) {
-        Map<String, SourceConfig> sources = new LinkedHashMap<>();
-        specs.stream()
-            .map(EventPublisherConfig::getSources)
-            .filter(Objects::nonNull)
-            .flatMap(it -> it.entrySet().stream())
-            .filter(it -> it.getValue() != null)
-            .forEach(it -> sources.merge(it.getKey(), it.getValue(),
-                (first, second) -> mergeSource(tenantKey, it.getKey(), first, second)));
+    private Map<String, SourceConfig> mergeSources(List<EventPublisherConfig> specs) {
+        Map<String, SourceConfig> sources = new HashMap<>();
+        specs.forEach(spec -> spec.getSources().forEach((key, source) -> {
+            if (source.isEnabled()) {
+                sources.merge(key, source, this::mergeSource);
+            }
+        }));
+        specs.forEach(spec -> spec.getSources().forEach(sources::putIfAbsent)); // disabled everywhere
         return sources;
     }
 
-    private SourceConfig mergeSource(String tenantKey, String source, SourceConfig first, SourceConfig second) {
-        if (!second.isEnabled()) {
-            return first;
-        }
-        if (!first.isEnabled()) {
-            return second;
-        }
-        if (first.getTransport() != null && second.getTransport() != null
-            && !first.getTransport().equals(second.getTransport())) {
-            log.error("[{}] Source {} has different transports in different files: {} is used, {} is ignored",
-                tenantKey, source, first.getTransport(), second.getTransport());
-        }
-
-        SourceConfig merged;
-        if (first instanceof DbSourceConfig firstDb && second instanceof DbSourceConfig secondDb) {
-            merged = new DbSourceConfig(mergeDbFilters(firstDb.getFilter(), secondDb.getFilter()));
-        } else if (first instanceof WebSourceConfig firstWeb && second instanceof WebSourceConfig secondWeb) {
-            merged = new WebSourceConfig(
-                join(firstWeb.getTransform(), secondWeb.getTransform()).toList(),
-                join(firstWeb.getFilter(), secondWeb.getFilter()).toList(),
-                join(firstWeb.getHeaders(), secondWeb.getHeaders()).collect(Collectors.toSet()));
-        } else {
-            log.error("[{}] Source {} has different types in different files, the first one is used", tenantKey, source);
-            return first;
-        }
+    private SourceConfig mergeSource(SourceConfig first, SourceConfig second) {
+        SourceConfig merged = first instanceof DbSourceConfig db
+            ? mergeDbSource(db, (DbSourceConfig) second)
+            : mergeWebSource((WebSourceConfig) first, (WebSourceConfig) second);
         merged.setEnabled(true);
-        merged.setTransport(ObjectUtils.firstNonNull(first.getTransport(), second.getTransport()));
+        merged.setTransport(first.getTransport());
         return merged;
     }
 
-    private Filter mergeDbFilters(Filter first, Filter second) {
-        if (first == null || second == null) {
-            return ObjectUtils.firstNonNull(first, second);
-        }
-        Map<String, List<EntityFilter>> dsl = new HashMap<>();
-        Stream.of(first, second)
-            .map(Filter::getDsl)
+    private WebSourceConfig mergeWebSource(WebSourceConfig first, WebSourceConfig second) {
+        return new WebSourceConfig(
+            List.copyOf(union(first.getTransform(), second.getTransform())),
+            List.copyOf(union(first.getFilter(), second.getFilter())),
+            union(first.getHeaders(), second.getHeaders()));
+    }
+
+    private DbSourceConfig mergeDbSource(DbSourceConfig first, DbSourceConfig second) {
+        return new DbSourceConfig(Stream.of(first, second)
+            .map(DbSourceConfig::getFilter)
             .filter(Objects::nonNull)
-            .flatMap(it -> it.entrySet().stream())
-            .filter(it -> it.getValue() != null)
-            .forEach(it -> dsl.merge(it.getKey(), it.getValue(), (left, right) -> join(left, right).toList()));
+            .reduce(this::mergeDbFilter)
+            .orElse(null));
+    }
+
+    private Filter mergeDbFilter(Filter first, Filter second) {
+        Map<String, List<EntityFilter>> dsl = new HashMap<>(first.getDsl());
+        second.getDsl().forEach((table, filters) ->
+            dsl.merge(table, filters, (left, right) -> List.copyOf(union(left, right))));
 
         Filter merged = new Filter();
-        merged.setKey(ObjectUtils.firstNonNull(first.getKey(), second.getKey()));
+        merged.setKey(first.getKey());
         merged.setDsl(dsl);
         return merged;
     }
 
-    private <T> Stream<T> join(Collection<T> first, Collection<T> second) {
-        return Stream.concat(
-            Stream.ofNullable(first).flatMap(Collection::stream),
-            Stream.ofNullable(second).flatMap(Collection::stream));
+    private <T> Set<T> union(Collection<T> first, Collection<T> second) {
+        Set<T> union = new LinkedHashSet<>(first);
+        union.addAll(second);
+        return union;
     }
 
     private Map<String, Transport> getTransports(String tenantKey, Map<String, SourceConfig> sources) {

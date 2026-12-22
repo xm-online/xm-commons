@@ -239,6 +239,22 @@ public class XmDomainEventConfigurationUnitTest {
         assertEquals(List.of("A"), db.getFilter().getDsl().get("link").stream().map(EntityFilter::getKey).toList());
     }
 
+    @Test
+    public void shouldNotRepeatSameFiltersAndIgnoreEmptyValues() {
+        refresh(UPDATE_KEY, dbSource("kafka", "SAME"));
+        refresh(FOLDER + "a.yml", dbSource("kafka", "SAME"));
+        refresh(FOLDER + "b.yml", "enabled: true\nsources:\n");
+        refresh(FOLDER + "c.yml", "enabled: true\nsources:\n  db:\n");
+        refresh(FOLDER + "d.yml", "enabled: true\nsources: {db: {type: db, enabled: true, transport: kafka}}");
+        refresh(FOLDER + "e.yml", "enabled: true\nsources: {db: {type: db, enabled: true, filter: {key: E, dsl: {xm_entity: }}}}");
+        refresh(FOLDER + "f.yml", "enabled: true\nsources: {web: {type: web, enabled: true, filter: , headers: }}");
+        refresh(FOLDER + "g.yml", webSource("G", "x-g"));
+
+        assertEquals(List.of("SAME"), dbFilterKeys());
+        assertEquals(List.of("G"), webFilterKeys());
+        assertEquals(Set.of("x-g"), xmDomainEventConfiguration.getTenantHeaders(TENANT));
+    }
+
     private void refresh(String path, String config) {
         xmDomainEventConfiguration.onRefresh(path, config);
         xmDomainEventConfiguration.refreshFinished(List.of(path));

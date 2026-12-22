@@ -32,8 +32,8 @@ Topics can be split into files: besides `topic-consumers.yml` the service reads 
 
 - The consumers of a tenant are all topics of all its files. When files are added, changed or deleted, the consumers are
   refreshed once, after the whole batch of changes is received; unchanged consumers are not restarted.
-- `key` must be unique among all files. If it is repeated in another file, the topic of the first file is used and an error
-  is logged. `topic-consumers.yml` goes first, then `topic-consumers/*.yml` in the order of names.
+- `key` must be unique among all files. If it is repeated, the last topic with this key is used. `topic-consumers.yml` goes
+  first, then `topic-consumers/*.yml` in the order of names.
 - If the new content of a file can not be read, its last valid content stays in use.
 
 ### Description
