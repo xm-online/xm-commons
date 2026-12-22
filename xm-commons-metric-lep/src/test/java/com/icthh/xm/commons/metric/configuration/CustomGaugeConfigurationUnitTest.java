@@ -135,6 +135,20 @@ public class CustomGaugeConfigurationUnitTest {
     }
 
     @Test
+    public void findAllGaugesReturnsGaugesOfTenant() {
+        customGaugeConfiguration.onRefresh(CONFIG_KEY, "- name: orderCount\n- name: userCount\n");
+        customGaugeConfiguration.onRefresh(DEMO_CONFIG_KEY, "- name: demoCount\n");
+
+        assertThat(customGaugeConfiguration.findAllGauges(TENANT))
+            .extracting(CustomGauge::getName).containsExactly(ORDER_COUNT_METRIC_NAME, "userCount");
+
+        customGaugeConfiguration.onRefresh(CONFIG_KEY, "");
+
+        assertThat(customGaugeConfiguration.findAllGauges(TENANT)).isEmpty();
+        assertThat(customGaugeConfiguration.findAllGauges("DEMO")).hasSize(1);
+    }
+
+    @Test
     public void onRefreshHandleNonNumericMetricValue() {
         String config = "- name: stringMetric\n  updatePeriodSeconds: 30\n";
 
