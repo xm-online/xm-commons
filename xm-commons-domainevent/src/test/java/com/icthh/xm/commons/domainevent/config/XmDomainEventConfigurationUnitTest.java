@@ -223,15 +223,30 @@ public class XmDomainEventConfigurationUnitTest {
         assertEquals("A viewed", xmDomainEventConfiguration.getOperationMapping(TENANT, "GET", "/api/A"));
     }
 
+    @Test
+    public void shouldJoinDbFiltersOfDifferentTablesAndKeepFirstKeyAndFileContent() {
+        refresh(UPDATE_KEY, dbSource("kafka", "MAIN"));
+        refresh(FOLDER + "a.yml", dbSource("kafka", "A").replace("xm_entity", "link"));
+        refresh(FOLDER + "b.yml", dbSource("kafka", "B"));
+        refresh(FOLDER + "b.yml", dbSource("kafka", "B"));
+
+        DbSourceConfig db = xmDomainEventConfiguration.getDbSourceConfig(TENANT, "db");
+
+        assertTrue(db.isEnabled());
+        assertEquals("kafka", db.getTransport());
+        assertEquals("source_MAIN", db.getFilter().getKey());
+        assertEquals(List.of("MAIN", "B"), dbFilterKeys());
+        assertEquals(List.of("A"), db.getFilter().getDsl().get("link").stream().map(EntityFilter::getKey).toList());
+    }
+
     private void refresh(String path, String config) {
         xmDomainEventConfiguration.onRefresh(path, config);
         xmDomainEventConfiguration.refreshFinished(List.of(path));
     }
 
     private List<String> dbFilterKeys() {
-        return xmDomainEventConfiguration.getDbSourceConfigs(TENANT, "db").stream()
-            .map(it -> it.getFilter().getKey())
-            .toList();
+        DbSourceConfig db = xmDomainEventConfiguration.getDbSourceConfig(TENANT, "db");
+        return db == null ? List.of() : db.getFilter().getDsl().get("xm_entity").stream().map(EntityFilter::getKey).toList();
     }
 
     private List<String> webFilterKeys() {
@@ -245,9 +260,12 @@ public class XmDomainEventConfigurationUnitTest {
               db:
                 type: db
                 enabled: true
-                transport: %s
+                transport: %1$s
                 filter:
-                  key: %s
+                  key: source_%2$s
+                  dsl:
+                    xm_entity:
+                      - key: %2$s
             """.formatted(transport, filterKey);
     }
 

@@ -5,6 +5,7 @@ import com.icthh.xm.commons.domainevent.config.event.InitSourceEventPublisher;
 import com.icthh.xm.commons.domainevent.domain.enums.DefaultDomainEventSource;
 import com.icthh.xm.commons.domainevent.service.Transport;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
@@ -20,7 +21,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -30,9 +30,8 @@ import java.util.stream.Stream;
  * <p>
  * Every file is enabled on its own. When files describe the same source:
  * <ul>
- * <li>a db event is published when it matches the filter of at least one file;</li>
- * <li>web filters and transformations are joined in the order of files, headers are united;</li>
- * <li>transport is taken from the first file, as a source has only one transport.</li>
+ * <li>db dsl filters, web filters and web transformations are joined in the order of files, web headers are united;</li>
+ * <li>transport and the key of the db filter are taken from the first file that has them, as a source has only one.</li>
  * </ul>
  */
 @Slf4j
@@ -53,26 +52,17 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
         this.applicationContext = applicationContext;
     }
 
-    /**
-     * @return db source from the first file where it is enabled, or from the first file if it is disabled everywhere;
-     * use {@link #getDbSourceConfigs} to take all files into account
-     */
     public DbSourceConfig getDbSourceConfig(String tenantKey, String source) {
-        return firstEnabled(getDbSourceConfigs(tenantKey, source));
+        return getSourceConfig(tenantKey, source, DbSourceConfig.class);
     }
 
-    /**
-     * @return db source configs with the given key, one per file
-     */
-    public List<DbSourceConfig> getDbSourceConfigs(String tenantKey, String source) {
-        return getTenantConfig(tenantKey).getSources(source, DbSourceConfig.class);
-    }
-
-    /**
-     * @return web source from the first file where it is enabled, or from the first file if it is disabled everywhere
-     */
     public WebSourceConfig getWebSourceConfig(String tenantKey, String source) {
-        return firstEnabled(getTenantConfig(tenantKey).getSources(source, WebSourceConfig.class));
+        return getSourceConfig(tenantKey, source, WebSourceConfig.class);
+    }
+
+    private <T extends SourceConfig> T getSourceConfig(String tenantKey, String source, Class<T> type) {
+        SourceConfig sourceConfig = getTenantConfig(tenantKey).sources().get(source);
+        return type.isInstance(sourceConfig) ? type.cast(sourceConfig) : null;
     }
 
     public Transport getTransport(String tenantKey, String source) {
@@ -86,22 +76,15 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
 
     @Override
     protected void onTenantSpecsChanged(String tenantKey, List<EventPublisherConfig> specs) {
-        List<Map<String, SourceConfig>> sources = specs.stream()
-            .filter(EventPublisherConfig::isEnabled)
-            .map(EventPublisherConfig::getSources)
-            .filter(Objects::nonNull)
-            .toList();
-        if (sources.isEmpty()) {
+        List<EventPublisherConfig> enabledSpecs = specs.stream().filter(EventPublisherConfig::isEnabled).toList();
+        if (enabledSpecs.isEmpty()) {
             configByTenant.remove(tenantKey);
             return;
         }
 
-        Map<String, String> transportNames = getTransportNames(tenantKey, sources);
-        configByTenant.put(tenantKey, buildTenantConfig(sources, getTransports(tenantKey, transportNames)));
-        initSourceEventPublisher.publish(tenantKey, sources.stream()
-            .flatMap(it -> it.values().stream())
-            .filter(Objects::nonNull)
-            .toList());
+        Map<String, SourceConfig> sources = mergeSources(tenantKey, enabledSpecs);
+        configByTenant.put(tenantKey, new TenantDomainEventConfig(sources, getTransports(tenantKey, sources)));
+        initSourceEventPublisher.publish(tenantKey, sources.values());
     }
 
     @Override
@@ -113,74 +96,105 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
         return configByTenant.getOrDefault(tenantKey, TenantDomainEventConfig.EMPTY);
     }
 
-    private <T extends SourceConfig> T firstEnabled(List<T> sources) {
-        return sources.stream()
-            .filter(SourceConfig::isEnabled)
-            .findFirst()
-            .orElseGet(() -> sources.isEmpty() ? null : sources.get(0));
+    private Map<String, SourceConfig> mergeSources(String tenantKey, List<EventPublisherConfig> specs) {
+        Map<String, SourceConfig> sources = new LinkedHashMap<>();
+        specs.stream()
+            .map(EventPublisherConfig::getSources)
+            .filter(Objects::nonNull)
+            .flatMap(it -> it.entrySet().stream())
+            .filter(it -> it.getValue() != null)
+            .forEach(it -> sources.merge(it.getKey(), it.getValue(),
+                (first, second) -> mergeSource(tenantKey, it.getKey(), first, second)));
+        return sources;
     }
 
-    private Map<String, String> getTransportNames(String tenantKey, List<Map<String, SourceConfig>> sources) {
-        Map<String, String> transportNames = new LinkedHashMap<>();
-        sources.forEach(fileSources -> fileSources.forEach((source, config) -> {
-            if (config == null || !config.isEnabled()) {
+    private SourceConfig mergeSource(String tenantKey, String source, SourceConfig first, SourceConfig second) {
+        if (!second.isEnabled()) {
+            return first;
+        }
+        if (!first.isEnabled()) {
+            return second;
+        }
+        if (first.getTransport() != null && second.getTransport() != null
+            && !first.getTransport().equals(second.getTransport())) {
+            log.error("[{}] Source {} has different transports in different files: {} is used, {} is ignored",
+                tenantKey, source, first.getTransport(), second.getTransport());
+        }
+
+        SourceConfig merged;
+        if (first instanceof DbSourceConfig firstDb && second instanceof DbSourceConfig secondDb) {
+            merged = new DbSourceConfig(mergeDbFilters(firstDb.getFilter(), secondDb.getFilter()));
+        } else if (first instanceof WebSourceConfig firstWeb && second instanceof WebSourceConfig secondWeb) {
+            merged = new WebSourceConfig(
+                join(firstWeb.getTransform(), secondWeb.getTransform()).toList(),
+                join(firstWeb.getFilter(), secondWeb.getFilter()).toList(),
+                join(firstWeb.getHeaders(), secondWeb.getHeaders()).collect(Collectors.toSet()));
+        } else {
+            log.error("[{}] Source {} has different types in different files, the first one is used", tenantKey, source);
+            return first;
+        }
+        merged.setEnabled(true);
+        merged.setTransport(ObjectUtils.firstNonNull(first.getTransport(), second.getTransport()));
+        return merged;
+    }
+
+    private Filter mergeDbFilters(Filter first, Filter second) {
+        if (first == null || second == null) {
+            return ObjectUtils.firstNonNull(first, second);
+        }
+        Map<String, List<EntityFilter>> dsl = new HashMap<>();
+        Stream.of(first, second)
+            .map(Filter::getDsl)
+            .filter(Objects::nonNull)
+            .flatMap(it -> it.entrySet().stream())
+            .filter(it -> it.getValue() != null)
+            .forEach(it -> dsl.merge(it.getKey(), it.getValue(), (left, right) -> join(left, right).toList()));
+
+        Filter merged = new Filter();
+        merged.setKey(ObjectUtils.firstNonNull(first.getKey(), second.getKey()));
+        merged.setDsl(dsl);
+        return merged;
+    }
+
+    private <T> Stream<T> join(Collection<T> first, Collection<T> second) {
+        return Stream.concat(
+            Stream.ofNullable(first).flatMap(Collection::stream),
+            Stream.ofNullable(second).flatMap(Collection::stream));
+    }
+
+    private Map<String, Transport> getTransports(String tenantKey, Map<String, SourceConfig> sources) {
+        Map<String, Transport> transports = new HashMap<>();
+        sources.forEach((source, config) -> {
+            if (!config.isEnabled()) {
                 return;
             }
-            String used = transportNames.putIfAbsent(source, config.getTransport());
-            if (used != null && !used.equals(config.getTransport())) {
-                log.error("[{}] Source {} has different transports in different files: {} is used, {} is ignored",
-                    tenantKey, source, used, config.getTransport());
-            }
-        }));
-        return transportNames;
-    }
-
-    private Map<String, Transport> getTransports(String tenantKey, Map<String, String> transportNames) {
-        Map<String, Transport> transports = new HashMap<>();
-        transportNames.forEach((source, transportName) -> {
             try {
-                transports.put(source, applicationContext.getBean(transportName, Transport.class));
+                transports.put(source, applicationContext.getBean(config.getTransport(), Transport.class));
             } catch (Exception e) {
-                log.error("[{}] Transport {} of source {} is not available", tenantKey, transportName, source, e);
+                log.error("[{}] Transport {} of source {} is not available", tenantKey, config.getTransport(), source, e);
             }
         });
         return transports;
     }
 
-    private TenantDomainEventConfig buildTenantConfig(List<Map<String, SourceConfig>> sources,
-                                                      Map<String, Transport> transports) {
-        List<WebSourceConfig> webSources = sources.stream()
-            .map(it -> it.get(DefaultDomainEventSource.WEB.getCode()))
-            .filter(WebSourceConfig.class::isInstance)
-            .map(WebSourceConfig.class::cast)
-            .filter(SourceConfig::isEnabled)
-            .toList();
-        return new TenantDomainEventConfig(
-            sources,
-            transports,
-            join(webSources, WebSourceConfig::getTransform).toList(),
-            join(webSources, WebSourceConfig::getFilter).toList(),
-            join(webSources, WebSourceConfig::getHeaders).collect(Collectors.toSet())
-        );
-    }
-
-    private <T> Stream<T> join(List<WebSourceConfig> webSources, Function<WebSourceConfig, Collection<T>> getter) {
-        return webSources.stream()
-            .map(getter)
-            .filter(Objects::nonNull)
-            .flatMap(Collection::stream);
+    private Optional<WebSourceConfig> getEnabledWebSource(String tenantKey) {
+        return Optional.ofNullable(getWebSourceConfig(tenantKey, DefaultDomainEventSource.WEB.getCode()))
+            .filter(SourceConfig::isEnabled);
     }
 
     public List<FilterConfig> getFilterListByTenant(String tenantKey) {
-        return getTenantConfig(tenantKey).filters();
+        return getEnabledWebSource(tenantKey).map(WebSourceConfig::getFilter).orElse(List.of());
     }
 
     public Set<String> getTenantHeaders(String tenantKey) {
-        return getTenantConfig(tenantKey).headers();
+        return getEnabledWebSource(tenantKey).map(WebSourceConfig::getHeaders).orElse(Set.of());
     }
 
     public String getOperationMapping(String tenantKey, String method, String url) {
-        return getOperationByUrl(method, getTenantConfig(tenantKey).transforms().stream(), url);
+        List<TransformMappingConfig> transformMappingConfigs = getEnabledWebSource(tenantKey)
+            .map(WebSourceConfig::getTransform)
+            .orElse(List.of());
+        return getOperationByUrl(method, transformMappingConfigs.stream(), url);
     }
 
     private String getOperationByUrl(String method, Stream<TransformMappingConfig> transformMappingConfigs, String url) {
@@ -236,21 +250,8 @@ public class XmDomainEventConfiguration extends AbstractMultiFileConfiguration<E
     /**
      * State of a tenant. It is immutable and is replaced as a whole, so a reader never sees a half of an update.
      */
-    private record TenantDomainEventConfig(List<Map<String, SourceConfig>> sources,
-                                           Map<String, Transport> transports,
-                                           List<TransformMappingConfig> transforms,
-                                           List<FilterConfig> filters,
-                                           Set<String> headers) {
+    private record TenantDomainEventConfig(Map<String, SourceConfig> sources, Map<String, Transport> transports) {
 
-        private static final TenantDomainEventConfig EMPTY =
-            new TenantDomainEventConfig(List.of(), Map.of(), List.of(), List.of(), Set.of());
-
-        private <T extends SourceConfig> List<T> getSources(String source, Class<T> type) {
-            return sources.stream()
-                .map(it -> it.get(source))
-                .filter(type::isInstance)
-                .map(type::cast)
-                .toList();
-        }
+        private static final TenantDomainEventConfig EMPTY = new TenantDomainEventConfig(Map.of(), Map.of());
     }
 }
