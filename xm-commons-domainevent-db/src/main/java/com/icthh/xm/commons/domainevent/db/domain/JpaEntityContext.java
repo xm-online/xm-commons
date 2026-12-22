@@ -9,6 +9,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serializable;
 import java.util.Map;
+import java.util.Objects;
 
 @Data
 @EqualsAndHashCode
@@ -24,7 +25,8 @@ public class JpaEntityContext {
 
         if (propertyNameToStates.containsKey(property)) {
             State state = propertyNameToStates.get(property);
-            return state.current() != null ? state.current().toString() : state.previous().toString();
+            Object value = state.current() != null ? state.current() : state.previous();
+            return Objects.toString(value, StringUtils.EMPTY);
         }
 
         return StringUtils.EMPTY;

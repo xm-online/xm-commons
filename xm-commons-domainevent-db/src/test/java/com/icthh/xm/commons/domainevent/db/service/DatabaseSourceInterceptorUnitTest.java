@@ -454,6 +454,56 @@ public class DatabaseSourceInterceptorUnitTest {
 
     }
 
+    @Test
+    public void onSave_shouldNotFailAndNotPublish_whenFilteredColumnIsNull() {
+        mockDslFilter(STATE_KEY_FIELD, STATE);
+
+        databaseSourceInterceptor.onSave(
+            buildEntity(TYPE_KEY, NAME, null, KEY, DESCRIPTION, true),
+            ID,
+            new Object[]{TYPE_KEY, null},
+            new String[]{TYPE_KEY_FIELD, STATE_KEY_FIELD},
+            null);
+
+        verify(eventPublisher, times(0)).publish(any(), any());
+    }
+
+    @Test
+    public void onSave_shouldPublish_whenTypeKeyIsNull() {
+        mockDslFilter(NAME_FIELD, NAME);
+
+        databaseSourceInterceptor.onSave(
+            buildEntity(null, NAME, STATE, KEY, DESCRIPTION, true),
+            ID,
+            new Object[]{null, NAME},
+            new String[]{TYPE_KEY_FIELD, NAME_FIELD},
+            null);
+
+        ArgumentCaptor<DomainEvent> eventCaptor = ArgumentCaptor.forClass(DomainEvent.class);
+        verify(eventPublisher).publish(eq(DB.getCode()), eventCaptor.capture());
+        assertEquals("", eventCaptor.getValue().getAggregateType());
+    }
+
+    @SneakyThrows
+    private void mockDslFilter(String column, String value) {
+        DbSourceConfig sourceConfig = objectMapper.readValue("""
+            type: db
+            enabled: true
+            filter:
+              key: TEST
+              dsl:
+                xm_entity:
+                  - key: TEST
+                    query:
+                      columns:
+                        %s:
+                          equals: %s
+            """.formatted(column, value), DbSourceConfig.class);
+        doReturn(sourceConfig).when(xmDomainEventConfiguration).getDbSourceConfig(TENANT_KEY, DB.getCode());
+        doReturn(null).when(databaseFilter).lepFiltering(any(), any(), any());
+        doReturn(null).when(databaseDslFilter).lepFiltering(any(), any(), any());
+    }
+
     private DbSourceConfig buildDbSourceConfig(boolean enable, Filter filter) {
         DbSourceConfig sourceConfig = new DbSourceConfig();
         sourceConfig.setEnabled(enable);
