@@ -59,6 +59,11 @@ public final class SystemEventType {
     // TODO refactor event name and constant name
     public static final String DELETE_COMMAND = "DELETE";
 
+    /**
+     * Event source: any app/ms.
+     * Description: request to evict in-memory (CAFFEINE) caches of the tenant on every replica of the target services.
+     */
+    public static final String EVICT_LOCAL_CACHES = "EVICT_LOCAL_CACHES";
 
     private SystemEventType() {
         throw new UnsupportedOperationException();
