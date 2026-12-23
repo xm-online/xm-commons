@@ -10,6 +10,7 @@ dependencies {
     implementation project(':xm-commons-logging')
     implementation project(':xm-commons-tenant')
     implementation project(':xm-commons-config')
+    implementation project(':xm-commons-messaging')
     api project(":xm-commons-lep")
 
     api "jakarta.servlet:jakarta.servlet-api"
@@ -30,6 +31,8 @@ dependencies {
     testImplementation 'org.mockito:mockito-core'
     testImplementation 'org.hamcrest:hamcrest-library'
     testImplementation 'org.springframework:spring-test'
+    testImplementation 'org.springframework.boot:spring-boot-test'
+    testImplementation 'org.assertj:assertj-core'
     testImplementation "com.github.stefanbirkner:system-rules:${versions.systemRules}"
     testImplementation 'io.micrometer:micrometer-core'
 }
