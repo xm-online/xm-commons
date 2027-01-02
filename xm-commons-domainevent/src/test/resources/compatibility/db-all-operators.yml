@@ -1,0 +1,35 @@
+enabled: true
+sources:
+  db:
+    type: db
+    enabled: true
+    transport: outboxTransport
+    filter:
+      key: ORDER_ROWS
+      dsl:
+        product_order:
+          - key: STATE_IN
+            query:
+              columns:
+                state:
+                  in: [COMPLETED, CANCELLED]
+          - key: TYPE_NOT_IN
+            query:
+              columns:
+                typeKey:
+                  notIn: [ORDER.DRAFT, ORDER.TEMPLATE]
+                status:
+                  equals: ACTIVE
+        customer:
+          - key: SEGMENT_NOT_EQUALS
+            query:
+              columns:
+                segment:
+                  notEquals: TEST
+          - key: NAME_MATCH
+            query:
+              columns:
+                name:
+                  match: "^A.*$"
+publisher:
+  filter: null

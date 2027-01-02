@@ -1,0 +1,26 @@
+enabled: true
+sources:
+  web:
+    type: web
+    enabled: true
+    transport: syncKafkaTransport
+    headers: [x-api-key, cookie]
+    filter:
+      - key: EXCLUDE_FIRST
+        filterType: exclude
+        urlPattern: /management/**
+      - key: ORDER_CHANGES
+        urlPattern: /api/orders/**
+        httpOperation: [POST, PUT, DELETE]
+        responseCode: [200, 201]
+        aggregateType: [ORDER]
+      - key: ORDER_CHANGES
+        urlPattern: /api/orders/**
+        httpOperation: [GET]
+    transform:
+      - operationName: "order {id} changed"
+        urlPattern: /api/orders/{id}
+        httpOperation: [PUT, POST]
+      - operationName: "second match is not used"
+        urlPattern: /api/orders/*
+        httpOperation: [PUT]

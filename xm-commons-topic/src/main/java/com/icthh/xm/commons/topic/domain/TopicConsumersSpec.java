@@ -1,5 +1,7 @@
 package com.icthh.xm.commons.topic.domain;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
@@ -14,5 +16,6 @@ import java.util.List;
 public class TopicConsumersSpec {
 
     @JsonProperty("topics")
+    @JsonSetter(nulls = Nulls.SKIP)
     private List<TopicConfig> topics = new LinkedList<>();
 }

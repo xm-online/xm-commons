@@ -1,0 +1,36 @@
+{
+  "db config" : null,
+  "db transport" : "not configured",
+  "lep config" : null,
+  "lep transport" : "not configured",
+  "search config" : null,
+  "search transport" : "not configured",
+  "web filters" : [ {
+    "aggregateType" : null,
+    "filterType" : "exclude",
+    "httpOperation" : null,
+    "key" : "EXCLUDE_FIRST",
+    "responseCode" : null,
+    "urlPattern" : "/management/**"
+  }, {
+    "aggregateType" : [ "ORDER" ],
+    "filterType" : "include",
+    "httpOperation" : [ "POST", "PUT", "DELETE" ],
+    "key" : "ORDER_CHANGES",
+    "responseCode" : [ 200, 201 ],
+    "urlPattern" : "/api/orders/**"
+  }, {
+    "aggregateType" : null,
+    "filterType" : "include",
+    "httpOperation" : [ "GET" ],
+    "key" : "ORDER_CHANGES",
+    "responseCode" : null,
+    "urlPattern" : "/api/orders/**"
+  } ],
+  "web headers" : [ "cookie", "x-api-key" ],
+  "web operation DELETE" : "orders deleted",
+  "web operation GET" : "orders viewed",
+  "web operation POST" : "order 1 changed",
+  "web operation PUT" : "order 1 changed",
+  "web transport" : "syncKafkaTransport"
+}

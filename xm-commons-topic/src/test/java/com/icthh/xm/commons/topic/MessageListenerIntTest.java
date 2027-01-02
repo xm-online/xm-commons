@@ -31,6 +31,7 @@ import com.icthh.xm.commons.topic.message.MessageHandler;
 import com.icthh.xm.commons.topic.service.TopicConfigurationService;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.SneakyThrows;
@@ -129,7 +130,7 @@ public class MessageListenerIntTest {
 
         Producer<String, String> producer = kafkaProducerFactory.createProducer();
 
-        topicConfigurationService.onRefresh(UPDATE_KEY, readConfig(CONFIG));
+        refreshTopics(readConfig(CONFIG));
         log.info("TRYFIXTEST Thread.sleep(50);");
         Thread.sleep(50); // for rebalance cluster, and avoid message will be consumed by other consumer
 
@@ -159,7 +160,7 @@ public class MessageListenerIntTest {
 
         producer.close();
 
-        topicConfigurationService.onRefresh(UPDATE_KEY, "");
+        refreshTopics("");
     }
 
     @SneakyThrows
@@ -172,7 +173,7 @@ public class MessageListenerIntTest {
     public void testConsumerReadUncommited() {
         initConsumers(singleton(TOPIC));
 
-        topicConfigurationService.onRefresh(UPDATE_KEY, readConfig(TX_CONFIG));
+        refreshTopics(readConfig(TX_CONFIG));
 
         Producer<String, String> producer = createTxProducer();
         producer.beginTransaction();
@@ -192,7 +193,7 @@ public class MessageListenerIntTest {
 
         producer.close();
 
-        topicConfigurationService.onRefresh(UPDATE_KEY, "");
+        refreshTopics("");
     }
 
     @Test
@@ -200,7 +201,7 @@ public class MessageListenerIntTest {
     public void testConsumerReadCommitted() {
         initConsumers(singleton(TOPIC));
 
-        topicConfigurationService.onRefresh(UPDATE_KEY, readConfig(TX_RC_CONFIG));
+        refreshTopics(readConfig(TX_RC_CONFIG));
 
         Producer<String, String> producer = createTxProducer();
         producer.beginTransaction();
@@ -220,7 +221,7 @@ public class MessageListenerIntTest {
         verify(messageHandler, timeout(2000)).onMessage(eq("value1"), eq(TENANT_KEY), any(), any());
         verify(messageHandler, timeout(2000)).onMessage(eq("value2"), eq(TENANT_KEY), any(), any());
         producer.close();
-        topicConfigurationService.onRefresh(UPDATE_KEY, "");
+        refreshTopics("");
     }
 
     @Test
@@ -228,7 +229,7 @@ public class MessageListenerIntTest {
     public void testConsumerDeadLetter() {
         initConsumers(Set.of(TOPIC_FOR_TEST_DEAD_LETTER, TOPIC_DEAD_QUEUE));
 
-        topicConfigurationService.onRefresh(UPDATE_KEY, readConfig(DEAD_LETTER_CONFIG));
+        refreshTopics(readConfig(DEAD_LETTER_CONFIG));
 
         var config = deadLetterTestConsumerConfig();
 
@@ -261,7 +262,7 @@ public class MessageListenerIntTest {
 
         producer.close();
 
-        topicConfigurationService.onRefresh(UPDATE_KEY, "");
+        refreshTopics("");
     }
 
     @Test
@@ -269,7 +270,7 @@ public class MessageListenerIntTest {
     public void testNotRetryableException() {
         initConsumers(Set.of(TOPIC_FOR_TEST_DEAD_LETTER, TOPIC_DEAD_QUEUE));
 
-        topicConfigurationService.onRefresh(UPDATE_KEY, readConfig(DEAD_LETTER_CONFIG));
+        refreshTopics(readConfig(DEAD_LETTER_CONFIG));
 
         var config = deadLetterTestConsumerConfig();
         var configDeadLetter = deadLetterTestDealLetterConfig();
@@ -302,7 +303,7 @@ public class MessageListenerIntTest {
 
         producer.close();
 
-        topicConfigurationService.onRefresh(UPDATE_KEY, "");
+        refreshTopics("");
     }
 
     private static TopicConfig deadLetterTestDealLetterConfig() {
@@ -350,5 +351,10 @@ public class MessageListenerIntTest {
             new StringSerializer());
 
         return kafkaProducerFactory.createProducer();
+    }
+
+    private void refreshTopics(String config) {
+        topicConfigurationService.onRefresh(UPDATE_KEY, config);
+        topicConfigurationService.refreshFinished(List.of(UPDATE_KEY));
     }
 }

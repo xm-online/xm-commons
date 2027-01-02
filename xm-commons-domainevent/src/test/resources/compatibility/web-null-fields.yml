@@ -1,0 +1,9 @@
+enabled: true
+sources:
+  web:
+    type: web
+    enabled: true
+    transport: syncKafkaTransport
+    filter:
+    transform:
+    headers:

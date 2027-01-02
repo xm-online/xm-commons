@@ -1,0 +1,20 @@
+topics:
+  - key: ALL_FIELDS
+    typeKey: ALL_FIELDS
+    topicName: all_fields
+    retriesCount: 3
+    backOffPeriod: 1000
+    deadLetterQueue: all_fields_dead_letter
+    groupId: all-fields-group
+    logBody: false
+    maxPollInterval: 60000
+    isolationLevel: read_committed
+    autoOffsetReset: earliest
+    metadataMaxAge: "30000"
+    consumeMessagePerSecondLimit: 10
+    concurrency: 2
+    autoCreateTopic: true
+    partitions: 4
+  - key: REQUIRED_FIELDS
+    typeKey: REQUIRED_FIELDS
+    topicName: required_fields
